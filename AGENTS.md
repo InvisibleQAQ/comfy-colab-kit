@@ -5,6 +5,8 @@ Guide for AI coding agents working **on** this repository.
 - To **maintain** workflow UI & App Mode forms, read [docs/APP_MODE.md](docs/APP_MODE.md) or use [skills/comfy-workflow-ui/](skills/comfy-workflow-ui/).
 - To **remake a reference video** segment by segment with MiniMax-H3 (picture, characters, voices, subtitles), use [.claude/skills/h3-video-remake/](.claude/skills/h3-video-remake/).
 - To **write or check a MiniMax-H3 prompt** (T2V, first/last frame, references, pinned anchors, dialogue), use [.claude/skills/h3-prompt/](.claude/skills/h3-prompt/); its lint is tested by `tests/test_h3_prompt_lint.py`.
+- To **analyze why a Douyin account works** (profile grid, collections, contrast samples, GPU proxies, model viewing, evidence-labelled report), use [.claude/skills/douyin-account-breakdown/](.claude/skills/douyin-account-breakdown/); its grid parser is tested by `tests/test_douyin_parse_works.py`.
+- To **make a science short the 大圆镜 way** (what makes 大圆镜科普 work and how to absorb it, from topic and unifying metaphor through script, storyboard, AI visuals, sound and packaging to cover and caption), use [.claude/skills/dayuanjing-kepu-video/](.claude/skills/dayuanjing-kepu-video/); its optional script checker is tested by `tests/test_kepu_script_check.py`.
 - To **scaffold a new model profile** or **adapt a fork of this gateway for another Colab GPU workload** (vLLM, Ollama, Forge, Gradio, etc.), read [docs/AGENT_SCAFFOLDING.md](docs/AGENT_SCAFFOLDING.md).
 
 ---
