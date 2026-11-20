@@ -138,8 +138,18 @@ curl -X POST -H 'Content-Type: application/json' -d '{"workflows":["h3-multifram
 用 BrowserOS neo 操作 Studio 页面：
 
 0. 每次打开 Studio 都先停在「选择项目」页。一条片子用一个项目，按片子命名（例如「GTA 历史」）。已有项目点 `[data-project="<id>"]`（id 在 `window.kitStudio.projects.list` 里）；没有就点 `#ks-project-new`，给 `#ks-project-name` 赋值后点 `#ks-project-ok`。进入项目后才有 `#ks-prompt`。同时做两条片子时，各用各的项目，GPU 会按提交顺序排队，排队位置看「GPU 队列」面板（`#ks-queue`）。同一个项目里仍然一段生成完、检查完再提交下一段。
-1. 文件按钮（参考图的「+」、「+ 添加参考音频」、「+ 添加锚点」）用真实的 `page.click`。返回 `fileChooserOpen` 后，调用 `page.upload(null, [文件…])`。一次上传多个文件时，顺序保持不变。
-2. 其他按钮和标签页用页面内的 `.click()`。页面顶部的吸顶标题会挡住真实点击。
+1. 上传文件时不要用真实点击，也不要弹文件选择框。浏览器和用户共用一台电脑，「真实点击 → 文件选择框 → `page.upload`」这一套会把浏览器拉到最前面，把正在打的游戏切出去（2026-11-20）。改用 BrowserOS 里存好的 `studioUpload` 助手（host 127.0.0.1）：
+
+   ```js
+   const s = await page.readHelper('studioUpload');
+   const studioUpload = eval('(' + s.match(/\x60{3}js\n([\s\S]*?)\n\x60{3}/)[1] + ')');
+   await studioUpload(browser, pageId, '[data-drop="firstFrame"] .ks-empty', ['C:\\...\\s03.png']);
+   ```
+
+   第三个参数是触发上传的元素：首帧和尾帧分别是 `[data-drop="firstFrame"] .ks-empty`、`[data-drop="lastFrame"] .ks-empty`，参考图是 `.ks-tiles[data-drop="images"] .ks-empty`。按钮按文字匹配，写成 `text=+ 添加参考视频`、`text=+ 添加参考音频`、`text=+ 添加锚点（图 / 片段 / 音频）`。
+
+   原理：在页面里对按钮调用 `.click()`，同时临时拦下 Studio 生成的 `<input type=file>`，不让它弹选择框；然后通过 CDP 的 `DOM.setFileInputFiles` 填入本地路径，并触发 `change` 事件。一次传多个文件时，顺序保持不变。`setFrames`、`pbzSetFrames` 两个助手已经改成这种做法。
+2. 其他按钮和标签页也用页面内的 `.click()`。页面顶部的吸顶标题会挡住真实点击。生成过程中不要刷新或关闭 ComfyUI 的标签页：这时会弹出「离开此页？」确认框，它也可能把浏览器拉到最前面。标签页留到最后，交给用户自己关。
 3. 锚点时间：Studio 会给新锚点自动排时间（本次时长为 5 秒时排成 0 / 1.5 / 3 秒）。逐个设置 `input.ks-mini` 的值，并派发 `input` 事件。先把时长改好，再改锚点时间，因为锚点时间的上限是时长。
 4. 提示词：设置 `#ks-prompt` 的值，派发 `input` 事件，然后核对 `window.kitStudio.form.prompt.length`。
 5. 替换参考音频时，先删掉全部音频，再按说话人顺序重新上传。只删一个再补传，新文件会排到末尾，编号随之错位。
