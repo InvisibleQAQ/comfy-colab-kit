@@ -1,0 +1,170 @@
+{
+ "fallback_positive_concepts": [
+  "character_short",
+  "make_own",
+  "reference_hit"
+ ],
+ "positive_concepts": {
+  "character_short": {
+   "weight": 0.34,
+   "phrases": [
+    "人物短剧",
+    "逆袭短剧",
+    "人物传记",
+    "传记短剧",
+    "写实短剧",
+    "ai 短剧",
+    "人物剧",
+    "逆袭故事",
+    "逆袭之路",
+    "创始人纪录片",
+    "制作人的故事",
+    "创业故事",
+    "励志短剧"
+   ]
+  },
+  "make_own": {
+   "weight": 0.22,
+   "phrases": [
+    "做一条",
+    "自己做",
+    "我们做",
+    "拍一条",
+    "做一个",
+    "帮我做",
+    "来一条",
+    "怎么做",
+    "做成",
+    "写一条"
+   ]
+  },
+  "reference_hit": {
+   "weight": 0.18,
+   "phrases": [
+    "宫崎英高",
+    "那条视频",
+    "那个短片",
+    "这条爆款",
+    "学它的路子",
+    "学这条",
+    "同款路子",
+    "照这个风格",
+    "按这个路子"
+   ]
+  },
+  "subject_type": {
+   "weight": 0.1,
+   "phrases": [
+    "游戏制作人",
+    "制作人",
+    "创业者",
+    "创始人",
+    "运动员",
+    "游戏公司",
+    "独立游戏"
+   ]
+  },
+  "craft": {
+   "weight": 0.1,
+   "phrases": [
+    "起承转合",
+    "开头抓人",
+    "开场",
+    "旁白字幕",
+    "双通道",
+    "黄字旁白",
+    "台词",
+    "分镜",
+    "音色",
+    "声音",
+    "配音",
+    "挑音色",
+    "磁性",
+    "音色库",
+    "选声"
+   ]
+  },
+  "h3": {
+   "weight": 0.06,
+   "phrases": [
+    "h3",
+    "minimax",
+    "studio",
+    "g4"
+   ]
+  }
+ },
+ "negative_concepts": {
+  "remake_existing": {
+   "weight": 0.45,
+   "exclusive": true,
+   "phrases": [
+    "复刻",
+    "逐段复刻",
+    "照着这条视频做",
+    "按段复刻",
+    "下载这个视频然后",
+    "一比一还原"
+   ]
+  },
+  "kepu": {
+   "weight": 0.4,
+   "exclusive": true,
+   "phrases": [
+    "科普",
+    "大圆镜"
+   ]
+  },
+  "prompt_only": {
+   "weight": 0.35,
+   "exclusive": true,
+   "phrases": [
+    "只写提示词",
+    "检查提示词",
+    "提示词 lint",
+    "改一下这个提示词"
+   ]
+  },
+  "account_analysis": {
+   "weight": 0.4,
+   "exclusive": true,
+   "phrases": [
+    "分析这个抖音号",
+    "这个账号为什么火",
+    "拆解账号",
+    "账号分析"
+   ]
+  },
+  "gate_ops": {
+   "weight": 0.4,
+   "exclusive": true,
+   "phrases": [
+    "开机",
+    "关机",
+    "唤醒 g4",
+    "停掉 g4",
+    "隧道"
+   ]
+  },
+  "publish_check": {
+   "weight": 0.35,
+   "exclusive": true,
+   "phrases": [
+    "能不能发",
+    "违禁词",
+    "审一下稿子",
+    "限流"
+   ]
+  },
+  "text_only": {
+   "weight": 0.35,
+   "exclusive": true,
+   "phrases": [
+    "百科",
+    "介绍文章",
+    "转成文字",
+    "写一篇"
+   ]
+  }
+ }
+}

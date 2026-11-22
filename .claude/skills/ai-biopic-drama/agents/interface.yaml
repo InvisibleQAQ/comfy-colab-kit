@@ -1,0 +1,22 @@
+interface:
+  display_name: "AI 写实人物短剧"
+  short_description: "以宫崎英高爆款为范例，用 MiniMax H3 做真人人物短剧：起承转合、双通道文案、磁性主角声音和音色库"
+  default_prompt: "用 $ai-biopic-drama 做一条某某的人物短剧：先给事实表和起承转合结构表，再写双通道逐镜头文案并跑 drama_check。"
+compatibility:
+  canonical_format: "agent-skills"
+  adapter_targets:
+    - "claude"
+    - "generic"
+  activation:
+    mode: "manual"
+    paths: []
+  execution:
+    context: "inline"
+    shell: "bash"
+  trust:
+    source_tier: "local"
+    remote_inline_execution: "forbid"
+    remote_metadata_policy: "allow-metadata-only"
+  degradation:
+    claude: "neutral-source-plus-adapter"
+    generic: "neutral-source"

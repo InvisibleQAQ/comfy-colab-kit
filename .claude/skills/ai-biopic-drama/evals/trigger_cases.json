@@ -1,0 +1,101 @@
+{
+ "recommended_threshold": 0.4,
+ "should_trigger": [
+  {
+   "text": "按宫崎英高那条视频的路子，帮我做一条小岛秀夫的逆袭短剧",
+   "family": "reference_hit"
+  },
+  {
+   "text": "做一个游戏制作人的 AI 人物短剧，开头要抓人",
+   "family": "make_own"
+  },
+  {
+   "text": "我想自己做一条创业者的逆袭故事短片，用 H3 生成",
+   "family": "make_own"
+  },
+  {
+   "text": "学一下宫崎英高那个短片，写一条类似的人物传记短剧",
+   "family": "reference_hit"
+  },
+  {
+   "text": "帮我写一条运动员的人物短剧文案，要有起承转合",
+   "family": "craft"
+  },
+  {
+   "text": "这类人物短剧怎么做？旁白字幕和台词怎么分",
+   "family": "craft"
+  },
+  {
+   "text": "给独立游戏开发者做一条写实人物剧，声音怎么配",
+   "family": "craft"
+  },
+  {
+   "text": "做一条任天堂创始人的创始人纪录片风格短剧",
+   "family": "make_own"
+  },
+  {
+   "text": "做一条游戏制作人的短剧，参考宫崎英高那条但情节自己编",
+   "family": "reference_hit"
+  },
+  {
+   "text": "这条人物短剧里主角的声音怎么配才有磁性？给人物挑音色",
+   "family": "voice"
+  },
+  {
+   "text": "做一条创业者的短剧，反派和主角的声音要拉开",
+   "family": "voice"
+  }
+ ],
+ "should_not_trigger": [
+  {
+   "text": "复刻这个抖音视频，逐段复刻画面和声音",
+   "family": "remake"
+  },
+  {
+   "text": "按大圆镜的路子做一条科普视频",
+   "family": "kepu"
+  },
+  {
+   "text": "帮我检查提示词，提示词 lint 报错了",
+   "family": "prompt"
+  },
+  {
+   "text": "分析这个抖音号为什么火",
+   "family": "account"
+  },
+  {
+   "text": "把 G4 开机，然后开隧道",
+   "family": "ops"
+  },
+  {
+   "text": "这条口播稿能不能发抖音，查一下违禁词",
+   "family": "publish"
+  },
+  {
+   "text": "生成一张游戏海报图片",
+   "family": "other"
+  },
+  {
+   "text": "照着这条视频做一条一样的，按段复刻",
+   "family": "remake"
+  },
+  {
+   "text": "把这段音频转成文字",
+   "family": "other"
+  },
+  {
+   "text": "帮我写一篇宫崎英高的百科介绍文章",
+   "family": "other"
+  }
+ ],
+ "near_neighbor": [
+  {
+   "text": "用 H3 做一条 GTA 历史科普短片",
+   "family": "kepu"
+  },
+  {
+   "text": "把宫崎英高那条视频下载下来复刻一遍",
+   "family": "remake"
+  }
+ ]
+}
