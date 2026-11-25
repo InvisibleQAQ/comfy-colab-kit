@@ -17,9 +17,11 @@ description: 拆解一个抖音账号为什么能做成：用 BrowserOS neo 读�
 ## 前置条件
 
 - BrowserOS neo 可用，并且已登录抖音（验证时是登录状态，未登录能看到多少没有试过）。
+- 找对标作品和作者时可以用存好的抖音助手 `profileTop`（主页按点赞排序）、`videoInfo2`（作者和 AI 声明）、`likeSearch4`（按点赞搜索，遇验证码即停）、`frameGrid`（视频页联系表）。源码、用法和装到新电脑的方法见 `browseros/README.md`。
 - 仓库根目录的 `.env` 配好以下变量。只引用变量名，不打印、不提交变量值：
   - 看片首选：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 备选：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（能接收视频的 omni 模型，例如 `qwen3.5-omni-plus`）
+  - `GEMINI_MODEL` 是 qwen3.7-plus 时（2026-11-19 实测）：`watch.py gemini` 只能走 chat 分支的 `video_url`；`GEMINI_PROTOCOL=OPENAI_RESPONSE` 会返回 400。它不接收音频，视频里的音轨会被丢掉，旁白和台词要用 omni 模型听。6.5 分钟、12 MB 的代理文件约 55 秒、约 13.4 万个视频 token。
 - 本机 `ffmpeg` 带 CUDA（NVDEC、`scale_cuda`、`h264_nvenc`），Python 装有 `openai` 包。
 
 ## 风险与限制
