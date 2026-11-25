@@ -134,6 +134,57 @@ waiting in a background tab got its GPU released mid-run.
 The model download button works the same way: it sends a no-cors `POST /_gate/fetch`, then watches `/object_info`
 until the files appear.
 
+## Working through an SSH tunnel
+
+Use the tunnel when the gate runs locally (`deploy/docker-compose.local.yml`, container `comfy-gate-local`) and its
+ComfyUI proxy cannot reach the VM: a TUN-mode local proxy with fake-IP DNS breaks TLS to `COLAB_TUNNEL_HOST`, so the
+gate URL answers 502 once the GPU is ready. Wake and stop still go through the gate; only ComfyUI and the Studio
+take the tunnel.
+
+Open it after every wake (Git Bash on Windows shown):
+
+```bash
+export MSYS_NO_PATHCONV=1    # keeps Git Bash from rewriting /tmp paths
+# The container's /tmp is a tmpfs: `docker cp` into it silently does nothing, so stream the public key in.
+docker exec -i comfy-gate-local sh -c 'cat > /tmp/kit_ed25519.pub' < ~/.ssh/id_ed25519.pub
+ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -o "ProxyCommand=docker exec -i comfy-gate-local colab ssh --proxy-mode -s comfy -i /tmp/kit_ed25519.pub" \
+  -N -L 127.0.0.1:18188:127.0.0.1:8188 root@colab-runtime
+```
+
+Then open `http://127.0.0.1:18188`. For unattended work, the scripts in
+[`.claude/skills/h3-video-remake/scripts/`](../.claude/skills/h3-video-remake/scripts/) wrap the rules below:
+`wake_retry.sh` (wake, retry on 503, print the hardware), `tunnel_loop.sh` (this tunnel, dialing only while the gate
+has a VM, re-streaming the key), `keepalive.sh` (`GET /queue` every 3 minutes), `wait_ready_fetch.sh` (fetch the
+on-demand models) and `wait_fetch.py` (wait for a prompt and download its video). The loops run while a flag file in
+`outputs/_run/` exists. Things that went wrong in practice:
+
+- **One `colab ssh` per runtime.** A second one gets HTTP 429. `docker exec -i comfy-gate-local colab exec -s comfy`
+  (code on stdin) still works while the tunnel holds the slot.
+- **Dial only while the gate has a VM.** A reconnect loop that keeps calling `colab ssh -s comfy` after the GPU is
+  released makes Colab create a CPU runtime named `comfy`. The orphan sweep stops it, but a wake can land on it
+  first. Gate the loop on `/_gate/status` being between `installing` and `ready`.
+- **Check the hardware after a wake.** About a minute in, `docker exec comfy-gate-local colab sessions` must show
+  `Hardware: G4`. A CPU VM shows `nvidia-smi: command not found` in `data/state/session.log` and fails after the
+  model download; stop and wake again. A 503 from `/tun/m/assign` means no capacity and costs nothing; retry a few
+  minutes later.
+- **Keep the gate busy during unattended work.** Jobs sent straight to `127.0.0.1:18188` without the Studio page
+  are invisible to the gate. Send `GET http://localhost:8080/queue` every few minutes. The gate also stops after
+  `max_session_hours` (6 by default); `POST /_gate/extend` adds an hour, so check `/_gate/status` in long runs.
+- **Recreating the gate container keeps the VM but loses the tunnel key** (the tmpfs `/tmp`), and the restored
+  state can look idle and trigger `auto:idle` within a minute. Start the keep-alive first, hit `/queue` right
+  after the restart, and stream the key in again.
+- **Reference models are on demand.** After a fresh wake of the full-precision profile, the ref2va model is not on
+  disk yet; the Studio offers the download, or send `POST /_gate/fetch {"workflows":["h3-r2v"]}` and wait about
+  3 minutes before submitting.
+- **Stop in order.** Kill the reconnect loop first, then `POST /_gate/stop`, then confirm with
+  `colab sessions`. A loop left running re-creates the CPU runtime described above.
+
+Other models (for example an inpainting model that cleans reference frames) run on the same VM rather than the
+local machine: upload inputs with `POST /upload/image`, pipe a script to `colab exec -s comfy --timeout 300`, and
+fetch results from `/view?…&type=output`. Run the model in a child process so its VRAM is released; with H3
+resident, about 7 GiB is free.
+
 ## Limits
 
 - One model family per profile today: the Studio patches the stock MiniMax-H3 nodes. Other profiles keep App

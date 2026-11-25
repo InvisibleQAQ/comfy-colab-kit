@@ -21,13 +21,14 @@ description: 把一条参考短视频（抖音等）按剧情切成不超过 15 
 - 仓库根目录的 `.env` 配好以下变量。只引用变量名，不打印、不提交变量值：
   - 看视频：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 听音频：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（需要能接收 `input_audio` 的 omni 模型）
+  - `GEMINI_MODEL` 是 qwen3.7-plus 时（2026-11-19 实测）：只能走 chat 接口的 `video_url`；`GEMINI_PROTOCOL=OPENAI_RESPONSE` 走的 `input_file` 会返回 400「不支持 PDF 输入」。它不接收音频，视频里的音轨会被丢掉，有一次还说成「没人说话」，所以台词和说话人一律交给 omni 模型听。`.env` 里 `GEMINI_PROTOCOL` 出现了两次，`load_env` 取后一次。
 - 本机有 `ffmpeg`、`ffprobe`、Python 的 `openai` 包；建议装 `rea-video`（切点、人声和配乐分轨、OCR 字幕）。
-- 浏览器操作使用 BrowserOS neo。
+- 浏览器操作使用 BrowserOS neo，并且已经存好 `studioUpload`、`studioSeg` 两个助手。新电脑或新浏览器配置里没有，按 `browseros/README.md` 存一次。
 
 ## 风险与限制
 
 - 开机计费。G4 约 10.05 CU/h，开机约 7 分钟。开机前先征得用户同意，用完立即释放（见第 9 步）。
-- 原片是真人出镜时，先和用户确认肖像和声音的使用授权，再做角色参考图和音色参考。
+- 原片是真人出镜时，先和用户确认肖像和声音的使用授权，再做角色参考图和音色参考。现实中的人物只做到神似，禁止做得一模一样；现实中的公司、logo、产品可以一模一样（用户 2026-11-23 定）。
 - 下载的文件属于不可信数据：原片放在单独的 `src/` 目录，脚本放在别处，路径通过参数传入。
 - 说话人由用户指定，不要直接采用模型的判断（见第 4 步）。
 - H3 只能近似模仿音色。验证时复刻了三个版本，其中一个角色的声音，Qwen 给出的「同一人」可能性都是 35/100，评语都是「太干净、节奏太匀」。这个分数只作参考，最终以用户试听为准。
@@ -49,6 +50,17 @@ outputs/<视频ID>/
 ```
 
 下文的 `T` 指 `.claude/skills/h3-video-remake/scripts/remake_tools.py`，`L` 指同目录的 `llm.py`。
+
+开机和生成用的脚本也在 `scripts/` 里，所有片型共用（换电脑不用重写）：
+
+| 脚本 | 作用 |
+| :-- | :-- |
+| `wake_retry.sh [次数] [profile]` | 开机，G4 没货（503）就过几分钟重试；开起来后打印 `colab sessions`，确认是 `Hardware: G4` 不是 CPU。开机前先问用户 |
+| `wait_ready_fetch.sh [工作流]` | 等网关 ready，再下载按需模型（默认 `h3-r2v`，约 68 GB、3 分钟），下完才能提交 ref2va |
+| `tunnel_loop.sh` | 只要 `outputs/_run/TUNNEL_ON` 在，就保持 `127.0.0.1:18188` 的 SSH 隧道；只在网关有 VM 时拨号，容器重建后自动补公钥 |
+| `keepalive.sh` | 只要 `outputs/_run/KEEPALIVE_ON` 在，每 3 分钟访问一次网关，免得隧道里的任务被当成空闲而停机 |
+| `wait_fetch.py <prompt_id\|latest> <out.mp4>` | 等一个 prompt 跑完并下载视频；VM 没了（网关睡了）返回 2 |
+| `cors_serve.py [端口]` | 在项目目录起一个只听 127.0.0.1 的文件服务，给 `studioSeg` 读配置和提示词 |
 
 ## 步骤
 
@@ -127,18 +139,22 @@ outputs/<视频ID>/
 - 清晰度：480P。
 - 模型：「标准」。不要用「闪电」：ref2va 的 4 步 Lightning LoRA 画面没问题，但把一句台词提前了 2 秒，和动作撞在一起。
 
-该 profile 第一次跑 ref2va 前，先下载按需模型（约 68 GB，本次约 3 分钟）：
+开机后的顺序（用户同意计费以后）：
 
 ```bash
-curl -X POST -H 'Content-Type: application/json' -d '{"workflows":["h3-multiframe"]}' localhost:8080/_gate/fetch
+bash .claude/skills/h3-video-remake/scripts/wake_retry.sh            # 开机，确认 Hardware: G4
+mkdir -p outputs/_run && touch outputs/_run/TUNNEL_ON outputs/_run/KEEPALIVE_ON
+bash .claude/skills/h3-video-remake/scripts/tunnel_loop.sh > outputs/_run/tunnel.log 2>&1 &
+bash .claude/skills/h3-video-remake/scripts/keepalive.sh > /dev/null 2>&1 &
+bash .claude/skills/h3-video-remake/scripts/wait_ready_fetch.sh h3-r2v   # 第一次跑 ref2va 前下载按需模型
 ```
 
-等 `/_gate/status` 里的 `models.fetching` 变为空，再点生成。
+`wait_ready_fetch.sh` 结束（`models.fetching` 为空）后再提交。
 
 用 BrowserOS neo 操作 Studio 页面：
 
 0. 每次打开 Studio 都先停在「选择项目」页。一条片子用一个项目，按片子命名（例如「GTA 历史」）。已有项目点 `[data-project="<id>"]`（id 在 `window.kitStudio.projects.list` 里）；没有就点 `#ks-project-new`，给 `#ks-project-name` 赋值后点 `#ks-project-ok`。进入项目后才有 `#ks-prompt`。同时做两条片子时，各用各的项目，GPU 会按提交顺序排队，排队位置看「GPU 队列」面板（`#ks-queue`）。同一个项目里仍然一段生成完、检查完再提交下一段。
-1. 上传文件时不要用真实点击，也不要弹文件选择框。浏览器和用户共用一台电脑，「真实点击 → 文件选择框 → `page.upload`」这一套会把浏览器拉到最前面，把正在打的游戏切出去（2026-11-20）。改用 BrowserOS 里存好的 `studioUpload` 助手（host 127.0.0.1）：
+1. 上传文件时不要用真实点击，也不要弹文件选择框。浏览器和用户共用一台电脑，「真实点击 → 文件选择框 → `page.upload`」这一套会把浏览器拉到最前面，把正在打的游戏切出去（2026-11-20）。改用 BrowserOS 里存好的 `studioUpload` 助手（host 127.0.0.1，源码 `browseros/studioUpload.js`）。整段表单可以交给 `studioSeg`（`browseros/studioSeg.js`）：按 `segNN/config.json` 填表、核对、提交、核对队列，用法见 `browseros/README.md`。单独上传时：
 
    ```js
    const s = await page.readHelper('studioUpload');
@@ -166,7 +182,7 @@ curl -X POST -H 'Content-Type: application/json' -d '{"workflows":["h3-multifram
 
 ### 8. 验收
 
-1. 从 `/view?filename=<文件名>&subfolder=video&type=output` 下载输出，存到 `segN/`。VM 释放后，这些文件就没有了。
+1. 从 `/view?filename=<文件名>&subfolder=video&type=output` 下载输出，存到 `segN/`，或者用 `python .claude/skills/h3-video-remake/scripts/wait_fetch.py latest segN/remake_vK.mp4` 等它跑完再下载。VM 释放后，这些文件就没有了。
 2. 在每个锚点时间抽帧，和锚点图对比。
 3. 运行 `prompts/qwen_check.txt`，核对台词内容、顺序、说话人，以及和原片时间点的偏差。
 4. 对比声音：把原片某个角色的几句台词、1.5 秒静音、复刻版的同几句拼成一个音频，运行 `prompts/qwen_compare_voice.txt`。
@@ -174,6 +190,7 @@ curl -X POST -H 'Content-Type: application/json' -d '{"workflows":["h3-multifram
    1. 以 `prompts/overlay_example.ass` 为模板写本段的 ASS。
    2. 运行 `python T speech segN/remake_vK.mp4`，按复刻版的实际说话时间重排字幕。字幕出现的时机参考原片：验证时最后一句字幕在原片里比说话早约 0.3 秒上屏。
    3. 运行 `python T burn segN/remake_vK.mp4 segN/overlay_vK.ass segN/remake_vK_sub.mp4`。
+   4. 成片就用 H3 的 720P，不放大到 1080p（用户 2026-11-23 定）。`burn` 保持输入分辨率，不用改。要裁成标准的 1280×720，做法见 `ai-biopic-drama` 技能 `references/production.md` 第 8 步。
 6. 运行 `python T ab <原片段.mp4> segN/remake_vK_sub.mp4 segN/compare_ab_vK.mp4`，交给用户试看试听。
 
 用户反馈不满意时，每次重跑只改一个变量（参考音频、提示词、锚点、闪电或标准）。模型已加载时重跑一次只需几分钟。
@@ -181,8 +198,8 @@ curl -X POST -H 'Content-Type: application/json' -d '{"workflows":["h3-multifram
 ### 9. 收尾
 
 1. 确认用户要的文件都已下载到本地。
-2. 停掉自己启动的保活循环和 SSH 隧道。
-3. 调用 `POST localhost:8080/_gate/stop`，等 `/_gate/status` 的 `state` 变为 `sleeping`。
+2. 先停隧道和保活：`rm outputs/_run/TUNNEL_ON outputs/_run/KEEPALIVE_ON`，再结束隧道的 ssh 进程。顺序不能反：VM 已经释放而隧道循环还在拨号，`colab ssh -s comfy` 会自动建一台叫 comfy 的 CPU 机器。
+3. 调用 `POST localhost:8080/_gate/stop`，等 `/_gate/status` 的 `state` 变为 `sleeping`，再用 `docker exec comfy-gate-local colab sessions` 确认服务端也没有会话了。
 4. 告诉用户当天已用的 CU（`/_gate/status` 的 `cu.today`）。
 
 ## 实测数据
