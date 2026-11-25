@@ -197,39 +197,40 @@ description: 学「大圆镜科普」做 AI 科普短片：先讲它的片子好
 - **字幕**：中英双语，放在画面约 62% 高度处，不贴底。中文白色粗体带细描边，英文更小。不做关键词高亮。
 - **章节卡**：标题做进画面，比如石刻、烫金的立体大字，搭配雷声或低音转场。GTA v3 用 GPT-image 生成 3D 金属立体字 PNG 叠加，替换了原来浮在画面上的细字。
 - **角标和片尾**：右上角常驻小号「AI生成」角标；片尾列实际读过的资料来源。大圆镜片尾的职员表不照搬。
-- **调色**：方向是略提对比和饱和，轻微锐化。
-- **拼接全程用 GPU**：裁切、缩放、调色、叠字幕和章节卡、编码，每一步都在 GPU 上做，不用 libx264 和 CPU 滤镜。音频混音不算视频处理。2026-11-20 起，本机 GTA 片的拼接脚本 `outputs/dyj-style/tools/assemble.py` 已经改成下面的做法，整部 5 分 23 秒的片子约 1 分 45 秒拼完（旧的 CPU 版约 15 分钟）。分两遍，原因是 Windows 上 Vulkan 画面不能直接交给 CUDA（`hwmap` 报 Function not implemented）：
+- **调色**：方向是略提对比和饱和。以前的锐化来自放大算法，现在成片不放大，也就不锐化了。
+- **成片 720×1280，不放大**（用户 2026-11-23 定：「以后生成720p的直接用就好了」）。H3 竖屏 720P 出的是 736×1280，左右各裁 8 像素就是 720×1280，不缩放，也不放大到 1080×1920。GTA 片当时放大成了 1080×1920。
+- **拼接全程用 GPU**：裁切、调色、叠字幕和章节卡、编码，每一步都在 GPU 上做，不用 libx264 和 CPU 滤镜。音频混音不算视频处理。2026-11-20 起，本机 GTA 片的拼接脚本 `outputs/dyj-style/tools/assemble.py` 已经改成下面的做法，整部 5 分 23 秒的片子约 1 分 45 秒拼完（旧的 CPU 版约 15 分钟）。这个脚本还是放大到 1080×1920 的版本（`W, H = 1080, 1920`、`ewa_lanczossharp`、`crop_right=8`），再用要按下面的命令改成 720×1280。分两遍，原因是 Windows 上 Vulkan 画面不能直接交给 CUDA（`hwmap` 报 Function not implemented）：
 
-  1. **第一遍，每段一次，在 Vulkan 上**：Vulkan 解码，`libplacebo` 一次做完裁切、缩放、调色和帧率，`h264_vulkan -qp 14` 编码，各段用 concat 无损接起来。
+  1. **第一遍，每段一次，在 Vulkan 上**：Vulkan 解码，`libplacebo` 一次做完裁切、调色和帧率（不缩放），`h264_vulkan -qp 14` 编码，各段用 concat 无损接起来。
   2. **第二遍，整片一次，在 CUDA 上**：NVDEC 解码，用 `overlay_cuda` 叠一路「叠加层」，`h264_nvenc` 编码，同时合进混好的音频。
 
   叠加层是一串全画幅的透明 PNG：屏幕上的叠加内容（字幕、章节卡、角标、注释、片尾来源）每变化一次出一张，淡入淡出期间每帧一张，用 PIL 画好，再用 concat 按时长依次播放。这样第二遍只有一个 `overlay_cuda`，字幕再多命令行也不会超长，淡入淡出也保留了。把文字画成 PNG 是对静态图片的一次性处理，在 CPU 上完成；`ass`、`subtitles` 滤镜是逐帧在 CPU 上渲染，不用。
 
-  第一遍要用带 `libplacebo` 和 `h264_vulkan` 的 ffmpeg。本机 PATH 里的 gyan.dev 精简版没有，用随 yt-dlp 装的 BtbN 完整版（脚本会自动查找，也可以用环境变量 `FFMPEG_VK` 指定）。单独跑的写法：
+  第一遍要用带 `libplacebo` 和 `h264_vulkan` 的 ffmpeg。本机 PATH 里的 gyan.dev 精简版没有，用随 yt-dlp 装的 BtbN 完整版（脚本会自动查找，也可以用环境变量 `FFMPEG_VK` 指定）。单独跑的写法（实测：2026-11-23 用一段 736×1280 的 H3 片段跑过两遍，出片 720×1280、帧数一致，四边没有绿边）：
 
   ```bash
   F=$(find "$LOCALAPPDATA/Microsoft/WinGet/Packages" -path "*yt-dlp.FFmpeg_*" -name ffmpeg.exe | head -1)
-  # 第一遍：736x1280 的 H3 片段，左右各裁 8 像素，放大到 1080x1920，轻度调色
+  # 第一遍：736x1280 的 H3 片段，左右各裁 8 像素成 720x1280（不缩放），轻度调色
   "$F" -y -init_hw_device vulkan=vk -filter_hw_device vk -hwaccel vulkan -hwaccel_device vk -hwaccel_output_format vulkan \
     -ss 0 -i clip.mp4 -t 8.4 \
-    -vf "libplacebo=w=1080:h=1920:crop_x=8:crop_y=0:crop_w=720:crop_h=1280:upscaler=ewa_lanczossharp:contrast=1.03:saturation=1.05:fps=24:format=nv12,setsar=1" \
+    -vf "libplacebo=w=720:h=1280:crop_x=8:crop_y=0:crop_w=720:crop_h=1280:contrast=1.03:saturation=1.05:fps=24:format=nv12,setsar=1" \
     -an -c:v h264_vulkan -qp 14 s01_v0.mp4
   # 第二遍：video.mp4 是第一遍各段的拼接，overlay/list.ffconcat 是叠加层
   ffmpeg -y -init_hw_device cuda=cu -filter_hw_device cu -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda \
     -i video.mp4 -f concat -safe 0 -i overlay/list.ffconcat -i mix.wav \
     -filter_complex "[0:v]scale_cuda=format=yuv420p[m];[1:v]format=yuva420p,hwupload[o];[m][o]overlay_cuda=x=0:y=0[vout]" \
     -map "[vout]" -map 2:a -c:v h264_nvenc -preset p6 -tune hq -rc vbr -cq 18 -b:v 0 -spatial-aq 1 \
-    -bsf:v h264_metadata=crop_right=8 -c:a aac -b:a 192k -movflags +faststart -shortest out.mp4
+    -bsf:v h264_metadata=crop_right=16 -c:a aac -b:a 192k -movflags +faststart -shortest out.mp4
   ```
 
   注意：
 
   - 在 CUDA 画面上用 `crop` 不报错，但不生效。裁切放在第一遍的 `libplacebo` 里。
   - `overlay_cuda` 叠带透明通道的图时，主画面要先转成 `yuv420p`，否则报「Can't overlay yuva420p on nv12」。
-  - `overlay_cuda` 输出的帧宽度会按显存对齐成 1088，右边多出 8 列绿边。用 `-bsf:v h264_metadata=crop_right=8` 在码流里标记裁掉，不重新处理画面。脚本出片后会检查宽度是不是 1080。
+  - `overlay_cuda` 输出的帧宽度按 32 对齐：720 宽变成 736，右边多出 16 列绿边（以前 1080 宽时是 1088，`crop_right=8`）。用 `-bsf:v h264_metadata=crop_right=16` 在码流里标记裁掉，不重新处理画面。出片后检查宽度是不是 720。
   - 调用 Vulkan 解码时要确认真的拿到了 GPU 画面：脚本先用只接受 Vulkan 画面的 `scale_vulkan` 试一下，失败就退出，不会悄悄退回 CPU 解码。
-  - 原来的 `unsharp` 锐化换成了 `libplacebo` 的锐利放大算法（`ewa_lanczossharp`），两者不完全等价；和 v3 并排对比，看不出差别。
-  - 输出码率比旧版高（GTA 片 624 MB，旧版 467 MB），画质参数是 NVENC 的 `-cq 18`。
+  - 放大到 1080×1920 时，原来的 `unsharp` 锐化换成了 `libplacebo` 的锐利放大算法（`ewa_lanczossharp`）。现在不放大，这一步没有了，720p 成片不锐化（未和锐化版对比过）。
+  - 画质参数是 NVENC 的 `-cq 18`。GTA 片放大到 1080×1920 时是 624 MB（旧 CPU 版 467 MB），720p 会小得多。
 
 ### 9. 封面、标题、简介
 

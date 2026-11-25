@@ -9,6 +9,7 @@ Guide for AI coding agents working **on** this repository.
 - To **make a science short the 大圆镜 way** (what makes 大圆镜科普 work and how to absorb it, from topic and unifying metaphor through script, storyboard, AI visuals, sound and packaging to cover and caption), use [.claude/skills/dayuanjing-kepu-video/](.claude/skills/dayuanjing-kepu-video/); its optional script checker is tested by `tests/test_kepu_script_check.py`.
 - To **make a photoreal AI character short** of a real person (game creator, founder, athlete) the way the hit 宫崎英高 short does it (caption-only narration plus spoken lines, a hook in the first seconds, a clear 起承转合, two-second shots, how the magnetic lead voice and the voice contrasts are built plus a 10-voice library cut from it, H3 production, packaging, pre-publish checks, and what remaking it taught us), use [.claude/skills/ai-biopic-drama/](.claude/skills/ai-biopic-drama/); its script checker is tested by `tests/test_drama_check.py`.
 - To **scaffold a new model profile** or **adapt a fork of this gateway for another Colab GPU workload** (vLLM, Ollama, Forge, Gradio, etc.), read [docs/AGENT_SCAFFOLDING.md](docs/AGENT_SCAFFOLDING.md).
+- To **make any video**, read [Making videos](#-making-videos) at the end of this file first, then the skill for the film type.
 
 ---
 
@@ -152,3 +153,59 @@ gh run list --limit 4
 
 English-only Conventional Commits: `<type>(<scope>): <imperative summary>` — e.g. `feat(gate): add extend endpoint`.
 Stage files by explicit path (never `git add -A`).
+
+## 🎬 Making videos
+
+The user's standing rules for AI video work. They hold for every film type; the skills carry the details and
+the evidence. Work products go to `outputs/` (gitignored).
+
+| Film type | Modeled on | Skill |
+|---|---|---|
+| Segment-by-segment remake of a reference video | Douyin shorts (a tank short, the 宫崎英高 short) | [h3-video-remake](.claude/skills/h3-video-remake/) |
+| Science short | 大圆镜科普 (our GTA film) | [dayuanjing-kepu-video](.claude/skills/dayuanjing-kepu-video/) |
+| Character drama about a real person | the 宫崎英高 comeback short (our 《影之刃零》 film) | [ai-biopic-drama](.claude/skills/ai-biopic-drama/) |
+
+Before a new kind of film, break down a hit account with
+[douyin-account-breakdown](.claude/skills/douyin-account-breakdown/) and turn what it teaches into a skill.
+Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
+
+1. **Topic and facts.** A fact sheet in which every number has a source.
+2. **Structure.** Learn a hit's structure (起承转合, or one unifying metaphor), never its plot. Name the subject
+   and show the conflict in the first 3 s. End by elevating the subject itself, not with a real-world lesson.
+3. **Script.** A shot table: picture, caption narration, spoken lines. Run the skill's checker. Write numbers
+   the way they must be spoken: 911 → 「九幺幺」 (subtitle 9·11); a 1 inside a digit string is read 幺.
+4. **Characters and assets.** GPT-image draws the character refs and each shot's first frame. A recurring
+   character keeps one ref image and one voice for the whole film; only a different age may change the face.
+   - **Real people: a resemblance, never an exact likeness** (神似即可，禁止一模一样).
+   - **Real things** (companies, logos, game covers, products, landmarks) **may be exact**: use the real image
+     (Wikimedia) as the reference, composite it into a first frame, generate in Studio 首尾帧 mode.
+   - Speakers: in remakes and adaptations the user assigns every line (ask, never trust a model's guess); in
+     original films the script decides.
+5. **Segments.** At most 15 s each, with boundaries on real cuts.
+6. **Generation.** Ask the user before every wake (the G4 costs about 10 CU/h). Wake `minimax-h3-video-full`,
+   open the SSH tunnel and a keep-alive ([docs/STUDIO.md](docs/STUDIO.md#working-through-an-ssh-tunnel)),
+   drive the Studio with BrowserOS neo without real clicks (uploads through the saved `studioUpload` helper;
+   never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 720P (768P only
+   if asked). One segment at a time: submit, wait, download, check, then the next; never queue a batch.
+7. **Per-segment QC.** The `GEMINI_*` model watches the picture; Qwen omni (`BAI_LIAN_*`) hears the lines and
+   speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
+8. **Assembly, on the local RTX 4090 GPU only.** NVDEC, `scale_cuda`, `overlay_cuda`, NVENC (plus a
+   libplacebo/Vulkan pass from the BtbN ffmpeg). Never libx264/libx265 or CPU filters (`scale`, `ass`,
+   `subtitles`); `-c copy` and audio work are fine. Use H3's 720P as is: crop to 1280×720 (720×1280 vertical),
+   never upscale. Subtitles are PIL-drawn transparent PNGs fed to one `overlay_cuda`. Music ducks under speech;
+   loudness −14 LUFS. Never burn in an AI label (「AI生成」 badge, watermark); the user declares AI on the
+   platform.
+9. **Title, cover, caption.** The title states the character arc or a hook. Covers: GPT-image on a poster
+   template, then zoom into every glyph and redraw wrong ones in PIL. Avatars, logos and titles start from the
+   content, never from the obvious pun on a name.
+10. **Before publishing.** Run `yuwen-publish-precheck` on script, caption and cover text.
+11. **Wrap-up.** Stop the tunnel loop, then the G4, and confirm with `colab sessions`. Write a HANDOFF. After
+    the user accepts the film, fold the lessons into the skill.
+
+Always:
+- ML inference (LaMa and the like) runs on the G4 through `colab exec`; the local 4090 is for ffmpeg only.
+- In messages to the user the H3 step is 「用 G4 跑 MiniMax H3 工作流生成」, not 「渲染」; local assembly is 「拼接」.
+- `.env` values are read, never printed or committed. GPT-image runs through `gpt-image-2-skill` with
+  `--provider openai` and `.env` `GPT_IMAGE_*`; the relay changes often, so read it fresh each time.
+- `gpt-image-2-skill`, `rea-video`, `yuwen-publish-precheck` and BrowserOS neo are user-level tools, not part
+  of this repo. If one is missing, say so instead of working around it silently.

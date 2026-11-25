@@ -44,6 +44,14 @@
   {
    "text": "做一条创业者的短剧，反派和主角的声音要拉开",
    "family": "voice"
+  },
+  {
+   "text": "这条人物短剧的标题不行，根据文案换几个",
+   "family": "packaging"
+  },
+  {
+   "text": "给这条人物短剧做封面，学游业风物志的海报",
+   "family": "packaging"
   }
  ],
  "should_not_trigger": [
@@ -96,6 +104,14 @@
   {
    "text": "把宫崎英高那条视频下载下来复刻一遍",
    "family": "remake"
+  },
+  {
+   "text": "给大圆镜风格的科普片起个标题、做封面",
+   "family": "kepu"
+  },
+  {
+   "text": "帮我审一下这条视频的标题和简介能不能发",
+   "family": "publish"
   }
  ]
 }
