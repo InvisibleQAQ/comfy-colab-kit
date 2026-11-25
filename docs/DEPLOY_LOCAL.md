@@ -154,3 +154,4 @@ ckit --gate-url http://localhost:8080 stop
 - **Port Conflict (8080 in use)**: Set `PORT=8090` in `.env` and `PUBLIC_HOST=localhost:8090`.
 - **Permission Denied on `./data`**: Run `chmod -R 777 ./data` if running across mixed host/Docker user permissions.
 - **Colab Auth Expired**: Re-run `docker run --rm -it -v $(pwd)/data:/data -e HOME=/data/home ghcr.io/firetable/comfy-colab-kit:latest colab sessions`.
+- **Colab asks to sign in on every call**: the container has no OS keyring, so the CLI cannot keep its token. Write the legacy token file once with the helper: `cp scripts/colab_login.py data/ && docker exec -it comfy-gate-local python /data/colab_login.py` (from Git Bash, prefix `MSYS_NO_PATHCONV=1`). It never prints the token; grant every permission on the Google page.
