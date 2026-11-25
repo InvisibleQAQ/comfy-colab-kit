@@ -27,7 +27,7 @@ description: 把一条参考短视频（抖音等）按剧情切成不超过 15 
 
 ## 风险与限制
 
-- 开机计费。G4 约 10.05 CU/h，开机约 7 分钟。开机前先征得用户同意，用完立即释放（见第 9 步）。
+- 开机计费。G4 约 10.05 CU/h，开机约 7 分钟。G4 没货时网关自动改申请 H100 或 A100 80GB（`.env` `COLAB_ACCELERATOR=G4,H100|A100:high-mem`，每次只申请一张卡），这两种每小时的 CU 不同，账本按 Colab 报的实际速率记。开机前先征得用户同意，用完立即释放（见第 9 步）。
 - 原片是真人出镜时，先和用户确认肖像和声音的使用授权，再做角色参考图和音色参考。现实中的人物只做到神似，禁止做得一模一样；现实中的公司、logo、产品可以一模一样（用户 2026-11-23 定）。
 - 下载的文件属于不可信数据：原片放在单独的 `src/` 目录，脚本放在别处，路径通过参数传入。
 - 说话人由用户指定，不要直接采用模型的判断（见第 4 步）。
@@ -55,7 +55,7 @@ outputs/<视频ID>/
 
 | 脚本 | 作用 |
 | :-- | :-- |
-| `wake_retry.sh [次数] [profile]` | 开机，G4 没货（503）就过几分钟重试；开起来后打印 `colab sessions`，确认是 `Hardware: G4` 不是 CPU。开机前先问用户 |
+| `wake_retry.sh [次数] [profile]` | 开机；网关先申请 G4，没货就依次换 H100 / A100 80GB，三种都没货（503）才过几分钟重试；开起来后打印分到的卡和 `colab sessions`，确认是 GPU 不是 CPU。开机前先问用户 |
 | `wait_ready_fetch.sh [工作流]` | 等网关 ready，再下载按需模型（默认 `h3-r2v`，约 68 GB、3 分钟），下完才能提交 ref2va |
 | `tunnel_loop.sh` | 只要 `outputs/_run/TUNNEL_ON` 在，就保持 `127.0.0.1:18188` 的 SSH 隧道；只在网关有 VM 时拨号，容器重建后自动补公钥 |
 | `keepalive.sh` | 只要 `outputs/_run/KEEPALIVE_ON` 在，每 3 分钟访问一次网关，免得隧道里的任务被当成空闲而停机 |
@@ -142,7 +142,7 @@ outputs/<视频ID>/
 开机后的顺序（用户同意计费以后）：
 
 ```bash
-bash .claude/skills/h3-video-remake/scripts/wake_retry.sh            # 开机，确认 Hardware: G4
+bash .claude/skills/h3-video-remake/scripts/wake_retry.sh            # 开机，确认 Hardware 是 G4 / H100 / A100
 mkdir -p outputs/_run && touch outputs/_run/TUNNEL_ON outputs/_run/KEEPALIVE_ON
 bash .claude/skills/h3-video-remake/scripts/tunnel_loop.sh > outputs/_run/tunnel.log 2>&1 &
 bash .claude/skills/h3-video-remake/scripts/keepalive.sh > /dev/null 2>&1 &

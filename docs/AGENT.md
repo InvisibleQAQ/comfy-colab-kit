@@ -112,7 +112,8 @@ Key fields to configure:
 - `CF_ACCESS_TEAM_DOMAIN`: `https://<team-name>.cloudflareaccess.com`
 - `CF_ACCESS_AUD`: `<Your Cloudflare Access Audience Tag>`
 - `OWNER_EMAILS`: `["admin@yourdomain.com"]`
-- `COLAB_ACCELERATOR`: `L4`
+- `COLAB_ACCELERATOR`: `L4`, or a fallback list such as `G4,H100|A100:high-mem` (a G4 first; when Colab has none, an
+  H100 or an 80 GB A100). The gate still requests one VM, one GPU at a time.
 - `COLAB_HIGH_MEM`: `false` (`true` requests the high-RAM shape; community reports say that on `A100` this is the 80 GB variant)
 - `COLAB_SESSION_NAME`: `comfy`
 
@@ -175,7 +176,7 @@ Follow the one-time OAuth authorization prompt (visit the provided URL and enter
 2. **Access Login**: Enter your authorized email and submit the OTP.
 3. **Inspect Sleeping State**: The UI loads with zero flicker, showing `ComfyUI is sleeping`, current online count, and profile options.
 4. **Wake Session**: Click **⚡ Wake**.
-   - Gate provisions an L4 GPU VM via `colab new`.
+   - Gate provisions a GPU VM via `colab new` (`COLAB_ACCELERATOR`, moving down its list when Colab has no capacity).
    - Packages and downloads core models with progress reported by byte count.
    - Runs automated smoke test.
    - Redirects to ComfyUI App mode upon reaching `ready`.

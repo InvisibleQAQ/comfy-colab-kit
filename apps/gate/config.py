@@ -3,6 +3,7 @@ secrets are always referenced through *_FILE paths and read lazily."""
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import time as dtime
 from pathlib import Path
@@ -73,6 +74,44 @@ def parse_quiet_hours(raw: str | None) -> tuple[dtime, dtime] | None:
     return start, end
 
 
+@dataclass(frozen=True)
+class GpuChoice:
+    """One `colab new` request: `--gpu <gpu>`, plus `--high-mem` when high_mem is set."""
+    gpu: str
+    high_mem: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.gpu} high-RAM" if self.high_mem else self.gpu
+
+
+def parse_accelerators(raw: str | None, high_mem: bool = False) -> tuple[tuple[GpuChoice, ...], ...]:
+    """COLAB_ACCELERATOR -> priority tiers of GPU choices; the gate requests one VM, one choice at a time.
+
+    `,` separates tiers in falling priority, `|` joins choices of equal priority, and `:high-mem` asks for the
+    high-RAM shape of that one choice (on A100 that is the 80 GB card). `G4,H100|A100:high-mem` = a G4 first;
+    when Colab has none, an H100 or an 80 GB A100. COLAB_HIGH_MEM=true puts every choice on the high-RAM shape.
+    """
+    raw = (raw or "").strip() or "L4"
+    tiers: list[tuple[GpuChoice, ...]] = []
+    seen: set[GpuChoice] = set()
+    for tier_raw in raw.split(","):
+        tier: list[GpuChoice] = []
+        for item in tier_raw.split("|"):
+            gpu, _, mod = item.strip().partition(":")
+            gpu, mod = gpu.strip().upper(), mod.strip().lower()
+            if not re.fullmatch(r"[A-Z0-9]+", gpu) or mod not in ("", "high-mem"):
+                raise ConfigError(f"COLAB_ACCELERATOR: bad entry {item.strip()!r} in {raw!r}; expected a GPU name "
+                                  "such as G4, H100, A100 or L4, optionally with ':high-mem'")
+            choice = GpuChoice(gpu, high_mem or mod == "high-mem")
+            if choice in seen:
+                raise ConfigError(f"COLAB_ACCELERATOR lists {choice.label} twice: {raw!r}")
+            seen.add(choice)
+            tier.append(choice)
+        tiers.append(tuple(tier))
+    return tuple(tiers)
+
+
 def in_quiet_hours(window: tuple[dtime, dtime] | None, now: dtime) -> bool:
     if not window:
         return False
@@ -118,6 +157,7 @@ class Settings:
     agent_token_file: str = ""
     colab_bin: str = "colab"
     colab_token_dir: str = ""
+    #: GPU fallback spec, see parse_accelerators (`G4,H100|A100:high-mem`); a single name such as `L4` also works
     colab_accelerator: str = "L4"
     colab_high_mem: bool = False
     colab_session_name: str = "comfy"
@@ -146,6 +186,10 @@ class Settings:
     state_dir: str = "/data/state"
     log_level: str = "info"
     auto_stop: AutoStop = field(default_factory=AutoStop)
+
+    @property
+    def colab_accelerators(self) -> tuple[tuple[GpuChoice, ...], ...]:
+        return parse_accelerators(self.colab_accelerator, self.colab_high_mem)
 
     @property
     def backend_url(self) -> str:
@@ -228,6 +272,7 @@ class Settings:
             log_level=(env.get("LOG_LEVEL") or "info").strip(),
             auto_stop=auto,
         )
+        parse_accelerators(s.colab_accelerator, s.colab_high_mem)  # fail fast on a malformed COLAB_ACCELERATOR
         if not s.auth_disabled and not (s.cf_access_team_domain and s.cf_access_aud):
             raise ConfigError("CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD are required (or AUTH_DISABLED=true for local dev only)")
         return s

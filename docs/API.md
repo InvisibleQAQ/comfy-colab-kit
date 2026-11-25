@@ -70,6 +70,7 @@ All routes except `GET /_gate/healthz`, `GET /robots.txt`, and `GET /_gate/stati
 {
   "state": "downloading",
   "profile": "moss-image",
+  "accelerator": "L4",
   "reason": "",
   "since": 1761200000.0,
   "session_started": 1761199900.0,
@@ -114,6 +115,7 @@ All routes except `GET /_gate/healthz`, `GET /robots.txt`, and `GET /_gate/stati
 - `state`: Active phase of the 10-state machine (`sleeping`, `allocating`, `installing`, `downloading`, `booting`, `smoke_testing`, `ready`, `switching`, `stopping`, `failed`).
 - `busy`: `true` if ComfyUI's execution queue has active or pending jobs.
 - `remaining_s`: Seconds remaining before the session reaches `MAX_SESSION_HOURS` cutoff.
-- `cu`: Real-time Compute Unit metrics (`today`, `month`, `balance` from Google, and `per_hour` burn rate).
+- `accelerator`: The `COLAB_ACCELERATOR` choice Colab assigned (`G4`, `H100`, `A100 high-RAM`, …). Empty before a VM is assigned and when the gate re-attached to a VM it did not create.
+- `cu`: Real-time Compute Unit metrics (`today`, `month`, `balance` from Google, and `per_hour` burn rate: Colab's reported rate once a VM exists, otherwise `CU_PER_HOUR`).
 - `progress`: Telemetry emitted from `packages/colab/setup.py` (download GB, progress bar percentage, transfer rate).
 - `owner_only`: Actions restricted to owners defined in `OWNER_EMAILS` (empty means all authenticated users are owners).

@@ -114,9 +114,9 @@ async def test_billing_starts_when_colab_assigns_the_vm(tmp_path):
     colab = FakeColab()
     real_new = colab.new
 
-    async def slow_new(name, accelerator):  # Colab answers 503 for 30 min before a VM is assigned
+    async def slow_new(name, accelerator, high_mem=False):  # Colab answers 503 for 30 min before a VM is assigned
         t[0] += 1800
-        await real_new(name, accelerator)
+        await real_new(name, accelerator, high_mem)
     colab.new = slow_new
     s = make(tmp_path, colab)
     s.clock = s.machine.clock = lambda: t[0]
@@ -134,7 +134,7 @@ async def test_failed_allocation_is_not_billed(tmp_path):
     t = [1_000_000.0]
     colab = FakeColab()
 
-    async def no_capacity(name, accelerator):
+    async def no_capacity(name, accelerator, high_mem=False):
         t[0] += 200
         raise ColabError("colab new failed (1): 503 Service Unavailable")
     colab.new = no_capacity

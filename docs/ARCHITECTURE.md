@@ -133,7 +133,7 @@ A key architectural principle of this project is separation of concerns:
 
 ## 5. Boot Sequence Detail
 
-1. **VM Discovery / Provisioning**: The gate checks `colab sessions`. If a healthy VM matching `COLAB_SESSION_NAME` exists, it reuses it. Otherwise, it calls `colab new -s <NAME> --gpu L4`.
+1. **VM Discovery / Provisioning**: The gate checks `colab sessions`. If a healthy VM matching `COLAB_SESSION_NAME` exists, it reuses it. Otherwise, it calls `colab new -s <NAME> --gpu <GPU>` with the first `COLAB_ACCELERATOR` choice. When Colab refuses it (HTTP 503, no free machine), the gate checks `colab sessions` to make sure no VM was left behind and requests the next choice, so there is still exactly one VM. Choices of equal priority (`H100|A100:high-mem`) take turns going first from one wake to the next. The assigned GPU is reported as `accelerator` in `/_gate/status`.
 2. **Bootstrap Payload**: The gate compiles `plan.json` from the profile and uploads a minimal tarball containing `packages/colab/` and the plan.
 3. **Piped Bootstrap on Stdin**: `colab exec` runs the setup runner with secrets passed as JSON strictly over **stdin** (never written to disk or argv).
 4. **Setup Stages & Pipelining**:

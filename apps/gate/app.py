@@ -767,9 +767,7 @@ async def background(app: web.Application) -> None:
                         await s.colab.stop(settings.colab_session_name)
                 elif s.machine.is_billing and not s.boot_task_running():
                     await s.reconcile()
-                bal = await s.colab.ccu_info()
-                if bal is not None:
-                    s.ledger.balance = bal
+                await s.refresh_usage()
         except ColabError as e:
             log.warning("background: %s", e)
         except Exception:  # noqa: BLE001
@@ -789,8 +787,8 @@ def build_app(settings: Settings, colab: ColabRunner | None = None,
     app[JWKS] = (JWKSCache(settings.cf_access_team_domain, _fetch_json)
                    if settings.cf_access_team_domain else None)
     app[AGENT_TOKEN] = read_secret_file(settings.agent_token_file)
-    session = Session(settings, profiles, colab or ColabCLI(settings.colab_bin, settings.colab_token_dir,
-                                                                 high_mem=settings.colab_high_mem))
+    # COLAB_HIGH_MEM travels with each GPU choice (Settings.colab_accelerators), not as a CLI-wide flag
+    session = Session(settings, profiles, colab or ColabCLI(settings.colab_bin, settings.colab_token_dir))
     session.restore()
     app[SESSION] = session
     app[PROXY] = Proxy(settings.backend_url, settings.cf_service_token_file, session.touch,

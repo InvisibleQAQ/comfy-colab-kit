@@ -165,9 +165,11 @@ on-demand models) and `wait_fetch.py` (wait for a prompt and download its video)
   released makes Colab create a CPU runtime named `comfy`. The orphan sweep stops it, but a wake can land on it
   first. Gate the loop on `/_gate/status` being between `installing` and `ready`.
 - **Check the hardware after a wake.** About a minute in, `docker exec comfy-gate-local colab sessions` must show
-  `Hardware: G4`. A CPU VM shows `nvidia-smi: command not found` in `data/state/session.log` and fails after the
-  model download; stop and wake again. A 503 from `/tun/m/assign` means no capacity and costs nothing; retry a few
-  minutes later.
+  `Hardware: G4`, or `H100` / `A100` when the gate fell back (`accelerator` in `/_gate/status` names the choice). A
+  CPU VM shows `nvidia-smi: command not found` in `data/state/session.log` and fails after the model download; stop
+  and wake again. A 503 from `/tun/m/assign` means no capacity and costs nothing: with
+  `COLAB_ACCELERATOR=G4,H100|A100:high-mem` the gate requests the next GPU itself, and when none is free the wake
+  fails and can be retried a few minutes later.
 - **Keep the gate busy during unattended work.** Jobs sent straight to `127.0.0.1:18188` without the Studio page
   are invisible to the gate. Send `GET http://localhost:8080/queue` every few minutes. The gate also stops after
   `max_session_hours` (6 by default); `POST /_gate/extend` adds an hour, so check `/_gate/status` in long runs.

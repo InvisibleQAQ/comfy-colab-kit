@@ -36,6 +36,7 @@ components:
         since: {type: number}
         session_started: {type: [number, "null"]}
         extends_used: {type: integer}
+        accelerator: {type: string, description: "COLAB_ACCELERATOR choice Colab assigned (e.g. G4, H100, 'A100 high-RAM'); empty before assignment"}
         busy: {type: boolean, description: true while starting/stopping — the Wake button shows "Starting…" for everyone}
         progress:
           type: object

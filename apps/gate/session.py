@@ -23,8 +23,8 @@ from typing import Any, Callable
 
 from . import stopper
 from .budget import Ledger
-from .colab import ColabError, ColabRunner
-from .config import Settings, read_secret_file
+from .colab import ColabError, ColabRunner, describe_new_failure
+from .config import GpuChoice, Settings, read_secret_file
 from .plan import build_fetch_plan, build_plan
 from .profiles import Profile
 from .state import BOOT_STATES, Event, Machine, State
@@ -156,6 +156,12 @@ class Session:
         #: a Colab VM exists for this session (`colab new` returned, or one was already running). While
         #: allocating or after a failed allocation there is no VM yet, so nothing is billed.
         self.vm_assigned = False
+        #: the COLAB_ACCELERATOR choice Colab assigned (e.g. "G4", "A100 high-RAM"); "" before or if unknown
+        self.accelerator = ""
+        #: CU burned per hour: CU_PER_HOUR until Colab reports the live rate of the assigned GPU
+        self.cu_rate = settings.auto_stop.cu_per_hour
+        #: wakes that requested a VM; rotates which of several equal-priority GPUs is asked first
+        self._alloc_count = 0
         self.machine.listeners.append(self._on_state_event)
 
     def _on_state_event(self, ev: Event) -> None:
@@ -206,6 +212,8 @@ class Session:
                                    "woken_by": self.woken_by,
                                    "woken_by_ip": self.woken_by_ip,
                                    "vm_assigned": self.vm_assigned,
+                                   "accelerator": self.accelerator,
+                                   "cu_rate": self.cu_rate,
                                    "last_activity": self.last_activity,
                                    "progress": self.progress,
                                    "stage_durations": self.stage_durations}))
@@ -234,6 +242,11 @@ class Session:
             self.stage_durations = d.get("stage_durations") or {}
             # state files written before this flag existed: assume a VM exists unless sleeping (never under-bill)
             self.vm_assigned = bool(d.get("vm_assigned", st != State.SLEEPING))
+            self.accelerator = str(d.get("accelerator") or "")
+            try:
+                self.cu_rate = float(d.get("cu_rate") or self.settings.auto_stop.cu_per_hour)
+            except (TypeError, ValueError):
+                self.cu_rate = self.settings.auto_stop.cu_per_hour
             if st == State.STOPPING:
                 m.state = State.FAILED  # stop was interrupted; tick() will retry it
                 m.reason = "stop interrupted by gate restart"
@@ -300,6 +313,7 @@ class Session:
         return {
             **m.snapshot(),
             "woken_by": self.woken_by,
+            "accelerator": self.accelerator,
             "server_time": now,
             "busy": m.state not in (State.SLEEPING, State.READY, State.FAILED),
             "progress": self.progress,
@@ -310,7 +324,7 @@ class Session:
             "warn": d.warn,
             "can_extend": stopper.can_extend(self.settings.auto_stop, m.extends_used),
             "cu": {"today": self.ledger.today(), "month": self.ledger.month(), "balance": self.ledger.balance,
-                   "per_hour": self.settings.auto_stop.cu_per_hour},
+                   "per_hour": self.cu_rate},
             "backend_url": self.settings.backend_url,
             "clients": self.open_clients,
             "default_view": self.settings.default_view,
@@ -355,6 +369,8 @@ class Session:
             m.profile, self.workflows, self.progress = pid, workflows, {}
             self.parallel = {}
             self.vm_assigned = False
+            self.accelerator = ""
+            self.cu_rate = self.settings.auto_stop.cu_per_hour
             m.to(State.ALLOCATING, f"wake by {by or ip or 'unknown'}")
             self.last_activity = self.clock()
             self.persist()
@@ -525,6 +541,8 @@ class Session:
                 return
         m.to(State.SLEEPING, reason)
         self.vm_assigned = False
+        self.accelerator = ""
+        self.cu_rate = self.settings.auto_stop.cu_per_hour
         self.woken_by = ""
         self.woken_by_ip = ""
         self.progress = {}
@@ -538,7 +556,7 @@ class Session:
     def _accrue(self) -> None:
         now = self.clock()
         if self._billing_now():
-            self.ledger.add((now - self._last_accrual) / 3600 * self.settings.auto_stop.cu_per_hour, now)
+            self.ledger.add((now - self._last_accrual) / 3600 * self.cu_rate, now)
         self._last_accrual = now
 
     def _billing_now(self) -> bool:
@@ -553,6 +571,21 @@ class Session:
         self._accrue()  # close the unbilled allocation interval first
         self.vm_assigned = True
         self.persist()
+
+    async def refresh_usage(self) -> None:
+        """Read the CU balance and burn rate from Colab (best effort). The fallback GPUs cost different CU per
+        hour, so once a VM exists the ledger accrues at the rate Colab reports instead of CU_PER_HOUR."""
+        try:
+            balance, rate = await self.colab.usage()
+        except Exception as e:  # noqa: BLE001
+            log.warning("colab usage failed: %s", e)
+            return
+        if balance is not None:
+            self.ledger.balance = balance
+        if rate and rate > 0 and self.vm_assigned and self.machine.is_billing and rate != self.cu_rate:
+            self._accrue()  # bill up to now at the old rate
+            self.cu_rate = rate
+            self.persist()
 
     def _snapshot(self) -> stopper.Snapshot:
         m = self.machine
@@ -682,11 +715,11 @@ class Session:
             # (stale bytes/ETA would be shown next to "allocating")
             self.progress = {}
             self.parallel = {}
-            if name not in await self.colab.sessions():
-                shape = " high-RAM" if self.settings.colab_high_mem else ""
-                self.bus.publish("log", f"allocating Colab {self.settings.colab_accelerator}{shape} VM …")
-                await self.colab.new(name, self.settings.colab_accelerator)
+            listed = await self.colab.sessions()
+            if name not in listed:
+                await self._allocate(name, len(listed))
             self._mark_vm_assigned()
+            await self.refresh_usage()
             tgz = self._kit_tarball(plan)
             try:
                 await self.colab.upload(name, tgz, "/content/kit.tgz")
@@ -719,6 +752,50 @@ class Session:
                 self.machine.to(State.FAILED, str(e)[:300])
         finally:
             self.persist()
+
+    def _gpu_order(self) -> list[GpuChoice]:
+        """COLAB_ACCELERATOR's choices in the order to request them. Choices of equal priority take turns going
+        first from one wake to the next, so neither is preferred."""
+        order: list[GpuChoice] = []
+        for tier in self.settings.colab_accelerators:
+            k = self._alloc_count % len(tier)
+            order += tier[k:] + tier[:k]
+        self._alloc_count += 1
+        return order
+
+    async def _allocate(self, name: str, listed: int) -> None:
+        """Get one VM from Colab: request the GPUs in priority order, one at a time, and move to the next only
+        after Colab refused the previous one (no capacity, 503). `listed` = assignments before the first try."""
+        order = self._gpu_order()
+        failures: list[str] = []
+        for i, gpu in enumerate(order):
+            if i:
+                # a refused or timed-out request must not have left a VM behind before we ask for another GPU
+                names = await self.colab.sessions()
+                if name in names:
+                    self.accelerator = order[i - 1].label
+                    self.bus.publish("log", f"Colab assigned the {self.accelerator} VM after all; using it")
+                    return
+                if len(names) > listed:
+                    raise ColabError(f"a new Colab assignment appeared after the {order[i - 1].label} request failed; "
+                                     "not requesting another GPU (check `colab sessions`)")
+            more = f" (choice {i + 1}/{len(order)})" if len(order) > 1 else ""
+            self.bus.publish("log", f"allocating Colab {gpu.label} VM{more} …")
+            try:
+                await self.colab.new(name, gpu.gpu, high_mem=gpu.high_mem)
+            except ColabError as e:
+                if len(order) == 1:
+                    raise
+                why = describe_new_failure(e)
+                failures.append(f"{gpu.label}: {why}")
+                then = f"; trying {order[i + 1].label}" if i + 1 < len(order) else ""
+                self.bus.publish("log", f"Colab did not assign a {gpu.label}: {why}{then}")
+                continue
+            self.accelerator = gpu.label
+            if len(order) > 1:
+                self.bus.publish("log", f"Colab assigned a {gpu.label} VM")
+            return
+        raise ColabError("no GPU assigned: " + "; ".join(failures))
 
     def boot_task_running(self) -> bool:
         return bool(self._task and not self._task.done())

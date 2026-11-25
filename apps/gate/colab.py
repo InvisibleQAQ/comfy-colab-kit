@@ -22,11 +22,13 @@ class ColabError(RuntimeError):
 
 class ColabRunner(Protocol):
     async def sessions(self) -> list[str]: ...
-    async def new(self, name: str, accelerator: str) -> None: ...
+    async def new(self, name: str, accelerator: str, high_mem: bool = False) -> None: ...
     async def upload(self, name: str, src: str, dst: str) -> None: ...
     def exec_stream(self, name: str, code: str, timeout_s: int) -> AsyncIterator[str]: ...
     async def stop(self, name: str) -> None: ...
-    async def ccu_info(self) -> float | None: ...
+    async def usage(self) -> tuple[float | None, float | None]:
+        """(CU balance, CU burned per hour by the account's assignments); None where unknown."""
+        ...
     async def wait_for_kernel(self, name: str, attempts: int = 5) -> bool:
         """Wait until the kernel answers an exec.
 
@@ -51,8 +53,8 @@ class ColabRunner(Protocol):
 class ColabCLI:
     def __init__(self, binary: str = "colab", token_dir: str = "", high_mem: bool = False):
         self.binary = binary
-        # high-RAM machine shape (`colab new --high-mem`); community reports say that on A100 this is the
-        # 80 GB variant (not verified here)
+        # high-RAM machine shape (`colab new --high-mem`) for every request; on A100 this is the 80 GB card.
+        # The gate passes it per request instead (COLAB_ACCELERATOR `A100:high-mem`, see config.parse_accelerators).
         self.high_mem = high_mem
         self.env = dict(os.environ)
         if token_dir:
@@ -87,9 +89,9 @@ class ColabCLI:
             raise
         return parse_sessions(out)
 
-    async def new(self, name: str, accelerator: str) -> None:
+    async def new(self, name: str, accelerator: str, high_mem: bool = False) -> None:
         args = ["new", "-s", name, "--gpu", accelerator]
-        if self.high_mem:
+        if high_mem or self.high_mem:
             args.append("--high-mem")
         await self._run(*args, timeout=600)
 
@@ -150,12 +152,12 @@ class ColabCLI:
                 return
             raise
 
-    async def ccu_info(self) -> float | None:
+    async def usage(self) -> tuple[float | None, float | None]:
         try:
             out = await self._run("usage", timeout=60)
         except ColabError:
-            return None
-        return parse_ccu_balance(out)
+            return None, None
+        return parse_ccu_balance(out), parse_ccu_rate(out)
 
     async def wait_for_kernel(self, name: str, attempts: int = 5) -> bool:
         """Wait until the kernel answers an exec.
@@ -203,3 +205,33 @@ def parse_ccu_balance(text: str) -> float | None:
         pass
     m = re.search(r"(balance|remaining)[^0-9]*([0-9]+(?:\.[0-9]+)?)", text, re.I)
     return float(m.group(2)) if m else None
+
+
+def parse_ccu_rate(text: str) -> float | None:
+    """`colab usage` prints `Usage rate: 10.05/hr`: what the account's assignments burn per hour right now."""
+    try:
+        d = json.loads(text)
+        for k in ("consumptionRateHourly", "consumption_rate_hourly", "rate"):
+            if k in d:
+                return float(d[k])
+    except (ValueError, TypeError):
+        pass
+    m = re.search(r"rate:\s*([0-9]+(?:\.[0-9]+)?)", text, re.I)
+    return float(m.group(1)) if m else None
+
+
+def describe_new_failure(err: Exception) -> str:
+    """Short reason a `colab new` got no VM, for the log and the failed-state reason."""
+    text = str(err)
+    low = text.lower()
+    if "rejected accelerator" in low or re.search(r"\b400\b", text):
+        return "not available on this account (400)"
+    if "precondition" in low or re.search(r"\b412\b", text):
+        return "refused (412: capacity or session limit)"
+    m = re.search(r"\b(50[234])\b", text)
+    if m or "service unavailable" in low:
+        return f"no free machine ({m.group(1) if m else 503})"
+    if "timed out" in low:
+        return "request timed out"
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return (lines[-1] if lines else "failed")[:120]

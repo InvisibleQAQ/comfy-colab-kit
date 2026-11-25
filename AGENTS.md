@@ -182,7 +182,9 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    - Speakers: in remakes and adaptations the user assigns every line (ask, never trust a model's guess); in
      original films the script decides.
 5. **Segments.** At most 15 s each, with boundaries on real cuts.
-6. **Generation.** Ask the user before every wake (the G4 costs about 10 CU/h). Wake `minimax-h3-video-full`,
+6. **Generation.** Ask the user before every wake (the G4 costs about 10 CU/h). When Colab has no G4 the gate falls
+   back to an H100 or an 80 GB A100 (`COLAB_ACCELERATOR=G4,H100|A100:high-mem`, one VM at a time); `accelerator` in
+   `/_gate/status` says which one you got. Wake `minimax-h3-video-full`,
    open the SSH tunnel and a keep-alive ([docs/STUDIO.md](docs/STUDIO.md#working-through-an-ssh-tunnel)),
    drive the Studio with BrowserOS neo without real clicks (uploads through the saved `studioUpload` helper;
    never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 720P (768P only

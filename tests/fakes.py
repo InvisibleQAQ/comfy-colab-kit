@@ -1,11 +1,17 @@
 import asyncio
 
+from gate.colab import ColabError
+
 
 class FakeColab:
     """In-memory stand-in for the colab CLI. Counts calls; never touches Google."""
 
-    def __init__(self, lines=None, new_delay=0.05, exec_gate: asyncio.Event | None = None):
+    def __init__(self, lines=None, new_delay=0.05, exec_gate: asyncio.Event | None = None,
+                 no_capacity=(), rate=None):
         self.calls: list[str] = []
+        #: GPU labels ("G4", "A100:high-mem") that `new` answers with Colab's 503 instead of a VM
+        self.no_capacity = set(no_capacity)
+        self.rate = rate
         self.live: set[str] = set()
         self.lines = lines if lines is not None else [
             "KIT_STAGE bootstrap start", "KIT_STAGE bootstrap done 1.0",
@@ -19,9 +25,12 @@ class FakeColab:
         self.calls.append("sessions")
         return sorted(self.live)
 
-    async def new(self, name, accelerator):
-        self.calls.append(f"new:{name}:{accelerator}")
+    async def new(self, name, accelerator, high_mem=False):
+        gpu = f"{accelerator}:high-mem" if high_mem else accelerator
+        self.calls.append(f"new:{name}:{gpu}")
         await asyncio.sleep(self.new_delay)
+        if gpu in self.no_capacity:
+            raise ColabError("colab new failed (1): ColabRequestError: 503: Service Unavailable")
         self.live.add(name)
 
     async def upload(self, name, src, dst):
@@ -40,8 +49,8 @@ class FakeColab:
         self.calls.append("stop")
         self.live.discard(name)
 
-    async def ccu_info(self):
-        return None
+    async def usage(self):
+        return None, self.rate
 
     async def touch_heartbeat(self, name: str) -> bool:
         self.calls.append("touch_heartbeat")
