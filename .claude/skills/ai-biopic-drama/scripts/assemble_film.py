@@ -2,9 +2,10 @@
 
 usage: python assemble_film.py <project>/film.json <out.mp4> [--size 1280x720] [--work DIR]
 
-Per segment, one CUDA pass: NVDEC with the crop in the decoder (H3 720P is 1280x736 -> 1280x720) -> fps 24 ->
-overlay_cuda with PIL-drawn caption PNGs (yellow narration with fades, white dialogue, optional fade to black via
-"fade_out") -> h264_nvenc. Parts are joined with -c copy. Audio: the H3 tracks joined (10 ms edge fades), loudnorm
+Per segment, one GPU pass (film_kit.encode_segment): crop (H3 720P is 1280x736 -> 1280x720) -> fps 24 -> overlay of
+PIL-drawn caption PNGs (yellow narration with fades, white dialogue, optional fade to black via "fade_out") -> GPU
+encode. On Windows that is NVDEC (crop in the decoder) -> overlay_cuda -> h264_nvenc; on macOS VideoToolbox decode
+-> crop and overlay on the CPU -> h264_videotoolbox. Parts are joined with -c copy. Audio: the H3 tracks joined (10 ms edge fades), loudnorm
 -14 LUFS, AAC. No AI badge (the user declares AI on the platform, 2026-11-22).
 
 film.json and the subtitle files are described in film_plan.py. Paths in film.json are relative to its folder.

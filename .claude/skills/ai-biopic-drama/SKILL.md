@@ -45,7 +45,7 @@ description: 用 MiniMax H3 自己做 AI 写实人物短剧（游戏制作人、
 - 现实中的人物只做到神似，禁止做得一模一样；现实中的公司、logo、产品可以一模一样。
 - 从头做时说话人由文稿定，不用请用户确认；只有复刻或照参考视频改编，才逐段请用户确认。
 - H3 一律满血模式，一段一段生成，不批量排队。
-- 模型推理（修图、修补等）在 Colab G4 上跑；本机 4090 只做 ffmpeg 视频处理，不用 CPU 编码和 CPU 滤镜。
+- 模型推理（修图、修补等）在 Colab G4 上跑；本机 GPU 只做 ffmpeg 视频处理（Windows 用 4090 的 CUDA，Mac 用 VideoToolbox，脚本按系统自动选），不用 CPU 编码和 CPU 滤镜。Mac 上只有叠字幕和裁切例外，见 `references/production.md`。
 - 提示词按 `h3-prompt` 写，lint 0 ERROR / 0 WARN；开机、Studio 操作、隧道见 `h3-video-remake` 和 `docs/STUDIO.md`。
 - 开 G4 前确认用户同意计费；用完按 `references/remake-lessons.md` 第 7 节的顺序关掉隧道和保活再停机。
 

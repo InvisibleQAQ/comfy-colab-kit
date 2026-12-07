@@ -1,6 +1,7 @@
 async (browser, page, seg, opts) => {
   // Fill the Studio form for one segment from <seg>/config.json, check it, submit, and check the queued prompt.
-  // seg: 'seg02'. opts: {base: 'C:\\...\\outputs\\<project>\\' (required, Windows path with a trailing backslash),
+  // seg: 'seg02'. opts: {base: absolute project folder, required: '/Users/<me>/.../outputs/<project>/' on macOS,
+  //   'C:\\...\\outputs\\<project>\\' on Windows (a backslash in base selects Windows separators),
   //   port: 18998 (cors_serve.py serving <base>), submit: true}
   // config.json (paths relative to <base>, forward slashes):
   //   {dur, speed: 'standard'|'turbo', res: '720', aspect: '16:9 (Widescreen)', images: [rel], audios: [rel],
@@ -8,15 +9,16 @@ async (browser, page, seg, opts) => {
   // Needs the saved helper studioUpload on host 127.0.0.1. No real clicks anywhere.
   // Generalized from kitSeg (Miyazaki remake, 2026-11-22) plus the project-picker guard from setFrames.
   opts = opts || {};
-  if (!opts.base) return { ok: false, err: 'opts.base (project folder, Windows path) is required' };
+  if (!opts.base) return { ok: false, err: 'opts.base (absolute project folder) is required' };
   const port = opts.port || 18998;
-  const base = opts.base.endsWith('\\') ? opts.base : opts.base + '\\';
+  const sep = opts.base.includes('\\') ? '\\' : '/';
+  const base = opts.base.endsWith(sep) ? opts.base : opts.base + sep;
   const p = browser.page(page);
   const cfg = (await p.evaluateInPage(async (u) => (await fetch(u, { cache: 'no-store' })).json(), 'http://127.0.0.1:' + port + '/' + seg + '/config.json')).value;
   cfg.images = cfg.images || []; cfg.audios = cfg.audios || []; cfg.anchors = cfg.anchors || [];
   const s = await p.readHelper('studioUpload');
   const studioUpload = eval('(' + s.match(/\x60{3}js\n([\s\S]*?)\n\x60{3}/)[1] + ')');
-  const win = (rel) => base + rel.replace(/\//g, '\\');
+  const win = (rel) => base + (sep === '\\' ? rel.replace(/\//g, '\\') : rel);
   await p.evaluateInPage(async (cfg) => {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms)); const q = s => document.querySelector(s);
     const ks = window.kitStudio;

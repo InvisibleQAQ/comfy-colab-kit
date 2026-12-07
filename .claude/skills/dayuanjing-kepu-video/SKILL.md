@@ -232,6 +232,8 @@ description: 学「大圆镜科普」做 AI 科普短片：先讲它的片子好
   - 放大到 1080×1920 时，原来的 `unsharp` 锐化换成了 `libplacebo` 的锐利放大算法（`ewa_lanczossharp`）。现在不放大，这一步没有了，720p 成片不锐化（未和锐化版对比过）。
   - 画质参数是 NVENC 的 `-cq 18`。GTA 片放大到 1080×1920 时是 624 MB（旧 CPU 版 467 MB），720p 会小得多。
 
+  **在 Mac 上**：上面两遍都用不了（没有 CUDA；Homebrew 的 ffmpeg 没有 `libplacebo` 和 Vulkan）。按 `ai-biopic-drama` 的 `references/production.md` 里「Mac 上的拼接」做：VideoToolbox 解码，裁切和叠加层在 CPU 上（用户 2026-12-07 同意的例外），`h264_videotoolbox -q:v 75` 编码。竖屏把裁切换成 `crop=720:1280:8:0`。轻度调色在 VideoToolbox 上没有对应的滤镜，用 CPU 的 `eq` 之前先问用户，不然就不调色。
+
 ### 9. 封面、标题、简介
 
 **交出：封面（3:4 和 4:3 各一张）、作品标题、简介、话题。**

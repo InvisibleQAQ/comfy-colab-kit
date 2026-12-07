@@ -191,10 +191,17 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    if asked). One segment at a time: submit, wait, download, check, then the next; never queue a batch.
 7. **Per-segment QC.** The `GEMINI_*` model watches the picture; Qwen omni (`BAI_LIAN_*`) hears the lines and
    speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
-8. **Assembly, on the local RTX 4090 GPU only.** NVDEC, `scale_cuda`, `overlay_cuda`, NVENC (plus a
-   libplacebo/Vulkan pass from the BtbN ffmpeg). Never libx264/libx265 or CPU filters (`scale`, `ass`,
-   `subtitles`); `-c copy` and audio work are fine. Use H3's 720P as is: crop to 1280×720 (720×1280 vertical),
-   never upscale. Subtitles are PIL-drawn transparent PNGs fed to one `overlay_cuda`. Music ducks under speech;
+8. **Assembly, on the local GPU only.** The scripts pick the backend from the platform
+   (`KIT_VIDEO_BACKEND=cuda|videotoolbox` overrides):
+   - Windows, RTX 4090: NVDEC, `scale_cuda`, `overlay_cuda`, NVENC (plus a libplacebo/Vulkan pass from the BtbN
+     ffmpeg).
+   - macOS (Apple Silicon, Homebrew ffmpeg): VideoToolbox decode, `scale_vt`, `h264_videotoolbox`. FFmpeg has no
+     VideoToolbox overlay, so on the Mac the caption overlay and the crop are the only CPU filters allowed
+     (user decision, 2026-12-07).
+
+   Never libx264/libx265 or other CPU filters (`scale`, `ass`, `subtitles`); `-c copy` and audio work are fine.
+   Use H3's 720P as is: crop to 1280×720 (720×1280 vertical), never upscale. Subtitles are PIL-drawn transparent
+   PNGs fed to one overlay. Music ducks under speech;
    loudness −14 LUFS. Never burn in an AI label (「AI生成」 badge, watermark); the user declares AI on the
    platform.
 9. **Title, cover, caption.** The title states the character arc or a hook. Covers: GPT-image on a poster
@@ -205,7 +212,8 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
     the user accepts the film, fold the lessons into the skill.
 
 Always:
-- ML inference (LaMa and the like) runs on the G4 through `colab exec`; the local 4090 is for ffmpeg only.
+- ML inference (LaMa and the like) runs on the G4 through `colab exec`; the local GPU (the 4090 on Windows,
+  VideoToolbox on the Mac) is for ffmpeg only.
 - In messages to the user the H3 step is 「用 G4 跑 MiniMax H3 工作流生成」, not 「渲染」; local assembly is 「拼接」.
 - `.env` values are read, never printed or committed. GPT-image runs through `gpt-image-2-skill` with
   `--provider openai` and `.env` `GPT_IMAGE_*`; the relay changes often, so read it fresh each time.

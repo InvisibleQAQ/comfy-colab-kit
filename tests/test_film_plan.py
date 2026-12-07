@@ -21,6 +21,16 @@ def test_h3_720p_is_cropped_in_the_decoder_not_scaled():
     assert fp.decoder_crop(864, 480, 1280, 720) is None        # smaller: never upscale
 
 
+def test_video_backend_follows_the_platform():
+    assert fp.video_backend("darwin", {}) == "videotoolbox"     # the M4 Mac
+    assert fp.video_backend("win32", {}) == "cuda"              # the Windows RTX 4090
+    assert fp.video_backend("linux", {}) == "cuda"
+    assert fp.video_backend("darwin", {"KIT_VIDEO_BACKEND": "CUDA "}) == "cuda"
+    assert fp.video_backend("win32", {"KIT_VIDEO_BACKEND": ""}) == "cuda"
+    with pytest.raises(ValueError):
+        fp.video_backend("darwin", {"KIT_VIDEO_BACKEND": "libx264"})
+
+
 def test_overlay_padding_is_marked_cropped():
     assert fp.bitstream_crop(1280, 720) == {"crop_bottom": 16}
     assert fp.bitstream_crop(1920, 1080) == {"crop_bottom": 8}

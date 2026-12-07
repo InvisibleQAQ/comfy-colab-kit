@@ -1,7 +1,12 @@
 """Rendering side of the film scripts: ffprobe/ffmpeg calls, audio as numpy, PIL-drawn captions, GPU encode.
 
-Needs ffmpeg/ffprobe with CUDA (NVDEC h264_cuvid, scale_cuda, overlay_cuda, h264_nvenc) on PATH, and Python numpy,
-Pillow and scipy. Nothing here encodes or filters video on the CPU (user rule): PIL only draws transparent PNGs.
+Needs Python numpy, Pillow and scipy, and ffmpeg/ffprobe on PATH with the GPU backend of this machine
+(film_plan.video_backend; KIT_VIDEO_BACKEND overrides):
+  cuda          Windows + RTX 4090: NVDEC h264_cuvid, scale_cuda, overlay_cuda, h264_nvenc. Nothing on the CPU.
+  videotoolbox  macOS (Homebrew ffmpeg): VideoToolbox decode, scale_vt, h264_videotoolbox. FFmpeg has no VideoToolbox
+                overlay, so on the Mac the caption overlay (an alpha blend) and the crop (no pixel copy) run on the CPU;
+                the user accepted that on 2026-12-07. Decode, scaling and encoding stay on the GPU.
+PIL only draws transparent PNGs. Never libx264/libx265 or CPU scaling.
 
 Fonts: the narration font is Source Han Serif SC Heavy, the dialogue font Noto Sans SC Bold (both SIL OFL). They are
 looked up in $KIT_FONT_DIR, the Windows font folders, then the usual Linux/macOS folders, under several file names.
@@ -33,6 +38,12 @@ NVDEC = ["-hwaccel", "cuda", "-hwaccel_device", "cu", "-hwaccel_output_format", 
 # negotiate BT.709 at the end of the graph, and an untagged input would get an auto-scaler that cannot take CUDA frames.
 TAG = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"
 OVERLAY = "[1:v]format=yuva420p,hwupload[o];[m][o]overlay_cuda=x=0:y=0:shortest=1[v]"
+# VideoToolbox: -q:v 75 measured SSIM 0.986 against a lossless encode of a 720p test clip (2026-12-07; not compared
+# with NVENC -cq 17). Every part gets the same settings, so the SPS/PPS match and the parts join with -c copy.
+VTENC = ["-c:v", "h264_videotoolbox", "-q:v", "75", "-profile:v", "high", "-g", "48"]
+VTDEC = ["-hwaccel", "videotoolbox"]
+VT_OVERLAY = "[1:v]format=yuva420p[o];[m][o]overlay=x=0:y=0:shortest=1:format=yuv420[v]"
+BACKEND = plan.video_backend()
 
 FONT_FILES = {
     "serif_heavy": ["Source Han Serif SC Heavy (TrueType).ttf", "SourceHanSerifSC-Heavy.otf", "SourceHanSerifCN-Heavy.otf",
@@ -129,7 +140,7 @@ def mux(video, audio, out, normalize=True) -> None:
 
 
 def gpu_decode_check(path) -> str:
-    err = subprocess.run(["ffmpeg", "-v", "error", "-hwaccel", "cuda", "-i", str(path), "-f", "null", "-"],
+    err = subprocess.run(["ffmpeg", "-v", "error", "-hwaccel", BACKEND, "-i", str(path), "-f", "null", "-"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace").stderr.strip()
     return "clean" if not err else err[:300]
 
@@ -302,8 +313,48 @@ def overlay_stream(items: list, nf: int, d: pathlib.Path, size: tuple[int, int])
 # ---------- GPU encode ----------
 
 def encode_segment(src, overlay_list, nf: int, out, size: tuple[int, int]) -> str:
-    """NVDEC -> crop in the decoder (1280x736 -> 1280x720) or scale_cuda down -> fps 24 -> overlay_cuda -> NVENC.
-    Every segment goes through the same settings, so the parts can be joined with -c copy. Returns how it fitted."""
+    """One segment with its caption overlay, on this machine's GPU backend. Every segment goes through the same
+    settings, so the parts can be joined with -c copy. Returns how it fitted."""
+    if BACKEND == "videotoolbox":
+        return _encode_segment_vt(src, overlay_list, nf, out, size)
+    return _encode_segment_cuda(src, overlay_list, nf, out, size)
+
+
+def _check_out(out, nf: int, size: tuple[int, int], hint: str) -> None:
+    got, osz = frame_count(out), video_size(out)
+    if osz != size:
+        sys.exit(f"{out} is {osz[0]}x{osz[1]}, not {size[0]}x{size[1]}: {hint}")
+    if got != nf:
+        sys.exit(f"{out}: {got} frames, expected {nf}")
+
+
+def _encode_segment_vt(src, overlay_list, nf: int, out, size: tuple[int, int]) -> str:
+    """macOS: VideoToolbox decode -> crop (1280x736 -> 1280x720) or scale_vt down -> fps 24 -> overlay -> VideoToolbox
+    encode. The crop and the overlay run on the CPU (no VideoToolbox overlay in FFmpeg); see the module docstring."""
+    W, H = size
+    sw, sh = video_size(src)
+    crop = plan.decoder_crop(sw, sh, W, H)
+    if crop:
+        top, _bottom, left, _right = crop
+        dec, chain = VTDEC, f"{TAG},crop={W}:{H}:{left}:{top},fps={FPS},format=yuv420p"
+        how = f"crop {sw}x{sh} -> {W}x{H}"
+    elif sw >= W and sh >= H:
+        dec = [*VTDEC, "-hwaccel_output_format", "videotoolbox_vld"]
+        chain = f"{TAG},fps={FPS},scale_vt=w={W}:h={H},hwdownload,format=nv12,format=yuv420p,setsar=1"
+        how = f"scale down {sw}x{sh} -> {W}x{H}"
+    else:
+        sys.exit(f"{src} is {sw}x{sh}, smaller than {W}x{H}: never upscale; assemble at the render size (--size)")
+    run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *dec, "-i", src,
+        "-f", "concat", "-safe", "0", "-i", overlay_list,
+        "-filter_complex", f"[0:v]{chain},setpts=PTS-STARTPTS[m];{VT_OVERLAY}", "-map", "[v]", "-frames:v", str(nf),
+        "-an", *VTENC, *COLOR, "-video_track_timescale", "12288", out)
+    _check_out(out, nf, size, "check the crop / scale_vt step")
+    return how
+
+
+def _encode_segment_cuda(src, overlay_list, nf: int, out, size: tuple[int, int]) -> str:
+    """Windows RTX 4090: NVDEC -> crop in the decoder (1280x736 -> 1280x720) or scale_cuda down -> fps 24 ->
+    overlay_cuda -> NVENC."""
     W, H = size
     sw, sh = video_size(src)
     crop = plan.decoder_crop(sw, sh, W, H)
@@ -322,11 +373,7 @@ def encode_segment(src, overlay_list, nf: int, out, size: tuple[int, int]) -> st
         "-f", "concat", "-safe", "0", "-i", overlay_list,
         "-filter_complex", f"[0:v]{chain},setpts=PTS-STARTPTS[m];{OVERLAY}", "-map", "[v]", "-frames:v", str(nf),
         "-an", *NVENC, *COLOR, *bsf_args, "-video_track_timescale", "12288", out)
-    got, osz = frame_count(out), video_size(out)
-    if osz != (W, H):
-        sys.exit(f"{out} is {osz[0]}x{osz[1]}, not {W}x{H}: revisit the overlay_cuda padding crop")
-    if got != nf:
-        sys.exit(f"{out}: {got} frames, expected {nf}")
+    _check_out(out, nf, size, "revisit the overlay_cuda padding crop")
     return how
 
 

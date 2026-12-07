@@ -44,7 +44,8 @@ return names;
    ```js
    const s = await page.readHelper('studioSeg');
    const studioSeg = eval('(' + s.match(/\x60{3}js\n([\s\S]*?)\n\x60{3}/)[1] + ')');
-   return await studioSeg(browser, pageId, 'seg01', {base: 'C:\\...\\outputs\\<项目>\\', port: 18998});
+   return await studioSeg(browser, pageId, 'seg01', {base: '/Users/<me>/.../outputs/<项目>/', port: 18998});
+   // Windows 上 base 写成 'C:\\...\\outputs\\<项目>\\'，带反斜杠就按 Windows 路径拼
    ```
 
    返回 `ok: false` 时表单和配置对不上，不会提交；`queueOk: false` 时排队的 prompt 不对（模型不是 ref2va、参考数量、锚点秒数、闪电开关或提示词长度），立刻 `/interrupt`。先传 `submit: false` 只填表、不提交，看一遍再交。

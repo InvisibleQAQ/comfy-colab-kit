@@ -1,4 +1,4 @@
-"""Planning helpers for the film scripts: subtitle timing, caption styles, crops, overlay runs.
+"""Planning helpers for the film scripts: subtitle timing, caption styles, crops, overlay runs, GPU backend.
 
 Standard library only, so tests/test_film_plan.py runs without ffmpeg, numpy or a GPU. The rendering side is
 film_kit.py; the command-line tools are assemble_film.py and mix_music.py.
@@ -14,7 +14,9 @@ Project layout these helpers read (paths relative to the project folder that hol
 from __future__ import annotations
 
 import json
+import os
 import pathlib
+import sys
 
 FPS = 24
 LEAD, TAIL = 0.08, 0.15          # a white line shows 0.08 s before the voice starts and stays 0.15 s after it ends
@@ -57,9 +59,25 @@ def parse_size(text: str) -> tuple[int, int]:
     return int(w), int(h)
 
 
+BACKENDS = ("cuda", "videotoolbox")
+
+
+def video_backend(platform: str | None = None, env: dict | None = None) -> str:
+    """GPU video backend for this machine: "videotoolbox" on macOS, "cuda" elsewhere (the Windows RTX 4090).
+    KIT_VIDEO_BACKEND overrides the choice."""
+    platform = sys.platform if platform is None else platform
+    env = os.environ if env is None else env
+    forced = (env.get("KIT_VIDEO_BACKEND") or "").strip().lower()
+    if forced:
+        if forced not in BACKENDS:
+            raise ValueError(f"KIT_VIDEO_BACKEND={forced!r}: use one of {', '.join(BACKENDS)}")
+        return forced
+    return "videotoolbox" if platform == "darwin" else "cuda"
+
+
 def decoder_crop(src_w: int, src_h: int, out_w: int, out_h: int) -> tuple[int, int, int, int] | None:
-    """(top, bottom, left, right) to crop in the NVDEC decoder, or None when the source is not a padded out size.
-    H3 720P renders 1280x736: crop 8 rows top and bottom, no scaling (never upscale, user rule 2026-11-23)."""
+    """(top, bottom, left, right) to crop (in the NVDEC decoder on CUDA, with a crop filter on VideoToolbox), or None
+    when the source is not a padded out size. H3 720P renders 1280x736: crop 8 rows top and bottom, no scaling (never upscale, user rule 2026-11-23)."""
     dw, dh = src_w - out_w, src_h - out_h
     if dw < 0 or dh < 0 or dw > 32 or dh > 32:
         return None
@@ -67,7 +85,7 @@ def decoder_crop(src_w: int, src_h: int, out_w: int, out_h: int) -> tuple[int, i
 
 
 def bitstream_crop(width: int, height: int, align: int = 32) -> dict:
-    """overlay_cuda hands NVENC frames padded to a multiple of 32 (720 -> 736 rows, green padding);
+    """CUDA only: overlay_cuda hands NVENC frames padded to a multiple of 32 (720 -> 736 rows, green padding);
     h264_metadata marks the padding as cropped in the SPS without touching the picture."""
     out = {}
     if width % align:

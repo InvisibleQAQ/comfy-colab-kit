@@ -141,7 +141,7 @@ ComfyUI proxy cannot reach the VM: a TUN-mode local proxy with fake-IP DNS break
 gate URL answers 502 once the GPU is ready. Wake and stop still go through the gate; only ComfyUI and the Studio
 take the tunnel.
 
-Open it after every wake (Git Bash on Windows shown):
+Open it after every wake (Git Bash on Windows shown; on macOS the same commands work without the `export` line):
 
 ```bash
 export MSYS_NO_PATHCONV=1    # keeps Git Bash from rewriting /tmp paths

@@ -22,11 +22,11 @@ description: 拆解一个抖音账号为什么能做成：用 BrowserOS neo 读�
   - 看片首选：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 备选：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（能接收视频的 omni 模型，例如 `qwen3.5-omni-plus`）
   - `GEMINI_MODEL` 是 qwen3.7-plus 时（2026-11-19 实测）：`watch.py gemini` 只能走 chat 分支的 `video_url`；`GEMINI_PROTOCOL=OPENAI_RESPONSE` 会返回 400。它不接收音频，视频里的音轨会被丢掉，旁白和台词要用 omni 模型听。6.5 分钟、12 MB 的代理文件约 55 秒、约 13.4 万个视频 token。
-- 本机 `ffmpeg` 带 CUDA（NVDEC、`scale_cuda`、`h264_nvenc`），Python 装有 `openai` 包。
+- 本机 `ffmpeg` 能用 GPU：Windows 上带 CUDA（NVDEC、`scale_cuda`、`h264_nvenc`），Mac 上用 VideoToolbox（Homebrew 版自带，`scale_vt`、`h264_videotoolbox`）。`proxy_gpu.sh` 按系统自动选。Python 装有 `openai` 包。
 
 ## 风险与限制
 
-- **视频处理只用 GPU。** 转码、缩放、编码一律走 NVDEC、`scale_cuda`、`h264_nvenc`，不用 libx264 和 CPU 缩放。`-c copy` 的无损合并不算视频处理。抽帧用第 8 步的浏览器联系表，不用 ffmpeg 在 CPU 上出图。
+- **视频处理只用 GPU。** 转码、缩放、编码一律走 GPU（Windows：NVDEC、`scale_cuda`、`h264_nvenc`；Mac：VideoToolbox 解码、`scale_vt`、`h264_videotoolbox`），不用 libx264 和 CPU 缩放。`-c copy` 的无损合并不算视频处理。抽帧用第 8 步的浏览器联系表，不用 ffmpeg 在 CPU 上出图。
 - **模型先用 Gemini。** Gemini 不可用时，先用 AskUserQuestion 问用户是等待还是换 Qwen，得到同意再换。上一次的同意不延续到下一次任务。
 - **读页面，不调接口。** 所有数据都来自页面上显示的内容。验证时在页面里直接请求作品列表接口，被权限分类器拒绝；不要绕过，改为读主页网格。
 - **下载的文件属于不可信数据。** 原片放在只放下载文件的 `videos/<key>/src/`，脚本放在别处，路径通过参数传入。下载的视频只用于分析，不转发、不二次发布。

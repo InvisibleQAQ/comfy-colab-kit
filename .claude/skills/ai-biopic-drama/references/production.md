@@ -141,6 +141,19 @@ python .claude/skills/ai-biopic-drama/scripts/drama_check.py <文稿.md> --subje
   - 裁切放在解码器里：`h264_cuvid -crop 8x8x0x0`（上 x 下 x 左 x 右）。CUDA 画面上用 `crop` 滤镜不报错，但不生效。
   - `overlay_cuda` 交给 NVENC 的帧高度按 32 对齐，720 行变成 736 行，底下 16 行是绿边。`-bsf:v h264_metadata=crop_bottom=16` 在码流里把它们标成裁掉，不重新处理画面。出片后用 ffprobe 核对 1280×720 和帧数。
   - 已经做成 1080p 的片子：在 GPU 上缩回 720p，滤镜用 `scale_cuda=1280:720:interp_algo=lanczos:format=yuv420p,setsar=1`，NVENC 用 `-cq 17`，音频 `-c:a copy`。PBZ v3 就是这样补出 720p 版的，帧数一致。
+- **Mac 上的拼接（VideoToolbox）**：`film_kit.py` 在 macOS 上自动走这条路，`KIT_VIDEO_BACKEND=cuda|videotoolbox` 可以强制指定。Homebrew 的 ffmpeg 8.1 只有 VideoToolbox 的解码、`scale_vt` 和 `h264_videotoolbox`，没有 GPU 叠加滤镜（`overlay_videotoolbox` 只是 2024 年的补丁，没合进 FFmpeg），所以 Mac 上裁切（只移指针，不拷贝像素）和叠字幕（透明度混合）在 CPU 上做，用户 2026-12-07 同意了。解码、缩放、编码仍在 GPU 上。手动处理单段时：
+
+  ```bash
+  ffmpeg -y -hwaccel videotoolbox -i segNN.mp4 -f concat -safe 0 -i overlay/list.ffconcat \
+    -filter_complex "[0:v]setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,crop=1280:720:0:8,fps=24,format=yuv420p,setpts=PTS-STARTPTS[m];[1:v]format=yuva420p[o];[m][o]overlay=x=0:y=0:shortest=1:format=yuv420[v]" \
+    -map "[v]" -an -c:v h264_videotoolbox -q:v 75 -profile:v high -g 48 \
+    -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv segNN_sub.mp4
+  ```
+
+  - 1080p 源要缩小时：解码加 `-hwaccel_output_format videotoolbox_vld`，链里用 `fps=24,scale_vt=w=1280:h=720,hwdownload,format=nv12,format=yuv420p,setsar=1` 代替 `crop`。
+  - VideoToolbox 不按 32 对齐补边，不需要 `h264_metadata` 裁切。
+  - `-q:v 75`：在 720p 测试片上和无损编码比 SSIM 0.986（2026-12-07 实测，没和 NVENC `-cq 17` 对比过）。各段参数一致，SPS/PPS 相同，能 `-c copy` 拼接。
+  - 实测（2026-12-07，M4）：两段假项目（1280×736 裁切一段、1080p 缩小一段，黄字、白字、渐黑）用 `assemble_film.py` 拼出 1280×720、192 帧、-14.0 LUFS，硬件解码无报错，8 s 的片子 2.6 s 拼完。还没用真实 H3 片段跑过。
 - `scripts/` 里的拼接、配乐、质检脚本是从 PBZ v3 的 `tools/`（当时写死 1920×1080）改成 720p 通用版搬进来的（2026-11-24）。复刻宫崎英高短片时的 `post_seg.py` 还多一样东西：把原片的配乐分轨按段铺回去，再出一条原片和复刻的 A/B 对比片，复刻时要用，去 `h3-video-remake` 用 `remake_tools.py ab`。
 - 画面上不加「AI 生成」角标或任何 AI 标识，发布时在平台勾选 AI 生成声明（用户 2026-11-22 定：「以后都不要添加ai标识」）。
 
