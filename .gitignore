@@ -17,11 +17,6 @@ outputs/
 # node
 node_modules/
 
-# custom user profiles
-profiles/custom/*
-!profiles/custom/README.md
-!profiles/custom/.gitkeep
-
 # ide & editor
 .idea/
 .vscode/
