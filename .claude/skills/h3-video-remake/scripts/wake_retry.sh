@@ -7,11 +7,12 @@
 #
 # usage: bash .claude/skills/h3-video-remake/scripts/wake_retry.sh [tries=20] [profile=minimax-h3-video-full]
 export MSYS_NO_PATHCONV=1
+PY=$(command -v python3 || command -v python)  # macOS has no `python`
 GATE_URL="${GATE_URL:-http://localhost:8080}"
 CT="${GATE_CONTAINER:-comfy-gate-local}"
 TRIES="${1:-20}"
 PROFILE="${2:-minimax-h3-video-full}"
-state() { curl -s -m 10 "$GATE_URL/_gate/status" | python -c "import json,sys; print(json.load(sys.stdin)['state'])"; }
+state() { curl -s -m 10 "$GATE_URL/_gate/status" | "$PY" -c "import json,sys; print(json.load(sys.stdin)['state'])"; }
 for i in $(seq 1 "$TRIES"); do
   st=$(state)
   if [ "$st" = "sleeping" ] || [ "$st" = "failed" ]; then
@@ -23,7 +24,7 @@ for i in $(seq 1 "$TRIES"); do
   echo "$(date +%T) state=$st"
   case "$st" in
     installing|downloading|booting|smoke_testing|ready)
-      curl -s -m 10 "$GATE_URL/_gate/status" | python -c "import json,sys; print('accelerator:', json.load(sys.stdin).get('accelerator') or '?')"
+      curl -s -m 10 "$GATE_URL/_gate/status" | "$PY" -c "import json,sys; print('accelerator:', json.load(sys.stdin).get('accelerator') or '?')"
       sleep 30; docker exec "$CT" colab sessions 2>&1 | grep -v Warning | tail -3; exit 0;;
   esac
   sleep 120
