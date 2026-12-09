@@ -8,6 +8,7 @@ Guide for AI coding agents working **on** this repository.
 - To **analyze why a Douyin account works** (profile grid, collections, contrast samples, GPU proxies, model viewing, evidence-labelled report), use [.claude/skills/douyin-account-breakdown/](.claude/skills/douyin-account-breakdown/); its grid parser is tested by `tests/test_douyin_parse_works.py`.
 - To **make a science short the 大圆镜 way** (what makes 大圆镜科普 work and how to absorb it, from topic and unifying metaphor through script, storyboard, AI visuals, sound and packaging to cover and caption), use [.claude/skills/dayuanjing-kepu-video/](.claude/skills/dayuanjing-kepu-video/); its optional script checker is tested by `tests/test_kepu_script_check.py`.
 - To **make a photoreal AI character short** of a real person (game creator, founder, athlete) the way the hit 宫崎英高 short does it (caption-only narration plus spoken lines, a hook in the first seconds, a clear 起承转合, two-second shots, how the magnetic lead voice and the voice contrasts are built plus a 10-voice library cut from it, H3 production, packaging, pre-publish checks, and what remaking it taught us), use [.claude/skills/ai-biopic-drama/](.claude/skills/ai-biopic-drama/); its script checker is tested by `tests/test_drama_check.py`.
+- To **make a 「人民的超级英雄」 story short** (a foreign hero, villain or monster comes to China, an elder gives it a Chinese name, its harmful power turns into public works one deed at a time, a disaster climax and a 「one of us」 ending), use [.claude/skills/renmin-hero-drama/](.claude/skills/renmin-hero-drama/): beat measurements of the Douyin hits, the technique catalogue, AutoDL fallback, burned-subtitle scan, 花字 packaging; its story checker and subtitle scanner are tested by `tests/test_renmin_story_check.py`.
 - To **scaffold a new model profile** or **adapt a fork of this gateway for another Colab GPU workload** (vLLM, Ollama, Forge, Gradio, etc.), read [docs/AGENT_SCAFFOLDING.md](docs/AGENT_SCAFFOLDING.md).
 - To **make any video**, read [Making videos](#-making-videos) at the end of this file first, then the skill for the film type.
 
@@ -164,6 +165,7 @@ the evidence. Work products go to `outputs/` (gitignored).
 | Segment-by-segment remake of a reference video | Douyin shorts (a tank short, the 宫崎英高 short) | [h3-video-remake](.claude/skills/h3-video-remake/) |
 | Science short | 大圆镜科普 (our GTA film) | [dayuanjing-kepu-video](.claude/skills/dayuanjing-kepu-video/) |
 | Character drama about a real person | the 宫崎英高 comeback short (our 《影之刃零》 film) | [ai-biopic-drama](.claude/skills/ai-biopic-drama/) |
+| 「人民的超级英雄」 story (a foreign IP character serves the people in China) | the 万磁侠 / 贞子 / 变形机器人 / 队长 hits (our 卜怕苦 film) | [renmin-hero-drama](.claude/skills/renmin-hero-drama/) |
 
 Before a new kind of film, break down a hit account with
 [douyin-account-breakdown](.claude/skills/douyin-account-breakdown/) and turn what it teaches into a skill.

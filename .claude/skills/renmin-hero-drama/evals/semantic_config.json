@@ -1,0 +1,146 @@
+{
+ "fallback_positive_concepts": [
+  "genre",
+  "make_own",
+  "reference_hit"
+ ],
+ "positive_concepts": {
+  "genre": {
+   "weight": 0.4,
+   "phrases": [
+    "人民的超级英雄",
+    "人民的",
+    "超级人民",
+    "来中国",
+    "来华",
+    "为人民服务",
+    "当劳模",
+    "学雷锋",
+    "改名",
+    "赐名",
+    "来东北"
+   ]
+  },
+  "make_own": {
+   "weight": 0.22,
+   "phrases": [
+    "做一条",
+    "做一个",
+    "帮我做",
+    "写一条",
+    "重写",
+    "下一期"
+   ]
+  },
+  "reference_hit": {
+   "weight": 0.2,
+   "phrases": [
+    "爆款",
+    "照着",
+    "学一下",
+    "那类",
+    "这个题材",
+    "系列"
+   ]
+  },
+  "ip": {
+   "weight": 0.18,
+   "phrases": [
+    "苦力怕",
+    "贞子",
+    "变形",
+    "哥斯拉",
+    "灭霸",
+    "超级英雄",
+    "反派",
+    "怪物",
+    "外国角色"
+   ]
+  },
+  "craft": {
+   "weight": 0.15,
+   "phrases": [
+    "文稿",
+    "结构",
+    "回扣",
+    "结尾",
+    "赐名"
+   ]
+  },
+  "h3": {
+   "weight": 0.08,
+   "phrases": [
+    "h3",
+    "ai 短剧",
+    "生成"
+   ]
+  }
+ },
+ "negative_concepts": {
+  "remake_existing": {
+   "weight": 0.5,
+   "phrases": [
+    "复刻",
+    "按段",
+    "逐段"
+   ]
+  },
+  "biopic": {
+   "weight": 0.45,
+   "phrases": [
+    "逆袭人物",
+    "人物传记",
+    "人物短剧",
+    "宫崎英高",
+    "创业逆袭"
+   ]
+  },
+  "kepu": {
+   "weight": 0.5,
+   "phrases": [
+    "科普",
+    "大圆镜"
+   ]
+  },
+  "prompt_only": {
+   "weight": 0.45,
+   "phrases": [
+    "只帮我写",
+    "提示词就行",
+    "写一段 h3",
+    "写个 h3"
+   ]
+  },
+  "account_analysis": {
+   "weight": 0.5,
+   "phrases": [
+    "账号",
+    "为什么火",
+    "拆解一下"
+   ]
+  },
+  "gate_ops": {
+   "weight": 0.5,
+   "phrases": [
+    "网关",
+    "开起来",
+    "colab"
+   ]
+  },
+  "publish_check": {
+   "weight": 0.5,
+   "phrases": [
+    "违禁词",
+    "能不能发",
+    "审一下"
+   ]
+  },
+  "text_only": {
+   "weight": 0.4,
+   "phrases": [
+    "讲讲",
+    "时间线"
+   ]
+  }
+ }
+}

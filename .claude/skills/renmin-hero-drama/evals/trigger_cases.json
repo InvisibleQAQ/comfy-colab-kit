@@ -1,0 +1,97 @@
+{
+ "recommended_threshold": 0.4,
+ "should_trigger": [
+  {
+   "text": "做一条人民的苦力怕，照人民的超级英雄那类爆款来",
+   "family": "reference_hit"
+  },
+  {
+   "text": "让哥斯拉来中国为人民服务，做一条 AI 短剧",
+   "family": "make_own"
+  },
+  {
+   "text": "外国角色来华改名的那种短剧，帮我做一个灭霸版",
+   "family": "make_own"
+  },
+  {
+   "text": "学一下人民的贞子、人民的变形机器人，写一条类似的故事",
+   "family": "reference_hit"
+  },
+  {
+   "text": "做一个超级英雄来东北当劳模的短剧，用 H3 生成",
+   "family": "make_own"
+  },
+  {
+   "text": "苦力怕来中国当爆破工程师的故事，按爆款结构重写文稿",
+   "family": "make_own"
+  },
+  {
+   "text": "人民的超级英雄这个题材怎么做，赐名、回扣、结尾怎么写",
+   "family": "craft"
+  },
+  {
+   "text": "给这条人民的XX短剧检查一下文稿结构",
+   "family": "craft"
+  },
+  {
+   "text": "帮我做一条反派来中国学雷锋的 AI 短剧",
+   "family": "make_own"
+  },
+  {
+   "text": "超级人民系列下一期做谁，做一条完整的",
+   "family": "reference_hit"
+  }
+ ],
+ "should_not_trigger": [
+  {
+   "text": "做一条宫崎英高的逆袭人物短剧",
+   "family": "biopic"
+  },
+  {
+   "text": "把这条抖音视频下载下来按段复刻",
+   "family": "remake"
+  },
+  {
+   "text": "用 H3 做一条 GTA 历史科普短片",
+   "family": "kepu"
+  },
+  {
+   "text": "只帮我写一段 H3 的 ref2va 提示词",
+   "family": "prompt_only"
+  },
+  {
+   "text": "分析一下这个抖音账号为什么火",
+   "family": "account_analysis"
+  },
+  {
+   "text": "把 Colab 网关开起来",
+   "family": "gate_ops"
+  },
+  {
+   "text": "这段口播稿能不能发抖音，审一下违禁词",
+   "family": "publish_check"
+  },
+  {
+   "text": "给我讲讲漫威宇宙的时间线",
+   "family": "text_only"
+  }
+ ],
+ "near_neighbor": [
+  {
+   "text": "拆解一下人民的超级英雄这几条爆款的账号数据",
+   "family": "account_analysis"
+  },
+  {
+   "text": "把人民的雷神同志那条视频逐段复刻出来",
+   "family": "remake"
+  },
+  {
+   "text": "做一条雷军的创业逆袭人物传记短剧",
+   "family": "biopic"
+  },
+  {
+   "text": "给苦力怕这段写个 H3 提示词就行",
+   "family": "prompt_only"
+  }
+ ]
+}

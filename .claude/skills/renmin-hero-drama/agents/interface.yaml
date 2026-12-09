@@ -1,0 +1,22 @@
+interface:
+  display_name: "人民的超级英雄短剧"
+  short_description: "照「人民的超级英雄」爆款做 AI 故事短剧：外国角色来华、长辈赐名、害人能力变民生用途、灾害高潮、归属结尾"
+  default_prompt: "用 $renmin-hero-drama 做一条「人民的 XX」：先给 IP 选择和设定表，再写逐镜头文稿并跑 story_check 清零。"
+compatibility:
+  canonical_format: "agent-skills"
+  adapter_targets:
+    - "claude"
+    - "generic"
+  activation:
+    mode: "manual"
+    paths: []
+  execution:
+    context: "inline"
+    shell: "bash"
+  trust:
+    source_tier: "local"
+    remote_inline_execution: "forbid"
+    remote_metadata_policy: "allow-metadata-only"
+  degradation:
+    claude: "neutral-source-plus-adapter"
+    generic: "neutral-source"
