@@ -173,6 +173,7 @@ folder and return both links to the user.
 | Science short | 大圆镜科普 (our GTA film) | [dayuanjing-kepu-video](.claude/skills/dayuanjing-kepu-video/) |
 | Character drama about a real person | the 宫崎英高 comeback short (our 《影之刃零》 film) | [ai-biopic-drama](.claude/skills/ai-biopic-drama/) |
 | 「人民的超级英雄」 story (a foreign IP character serves the people in China) | the 万磁侠 / 贞子 / 变形机器人 / 队长 hits (our 卜怕苦 film) | [renmin-hero-drama](.claude/skills/renmin-hero-drama/) |
+| 3D nostalgia short with a fixed trio of kids (remake or same formula) | the 书呆与怪胎 account (偷菜 / 黑网吧 / GTA6 hits; our 偷菜 remake) | [shudai-guaitai-drama](.claude/skills/shudai-guaitai-drama/) |
 
 Before a new kind of film, break down a hit account with
 [douyin-account-breakdown](.claude/skills/douyin-account-breakdown/) and turn what it teaches into a skill.

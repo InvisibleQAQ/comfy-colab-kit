@@ -1,0 +1,45 @@
+{
+ "recommended_threshold": 0.4,
+ "should_trigger": [
+  {
+   "text": "复刻书呆与怪胎的偷菜那条",
+   "family": "remake_his"
+  },
+  {
+   "text": "照书呆与怪胎做一条 Q 宠大乐斗的怀旧动画",
+   "family": "make_own"
+  },
+  {
+   "text": "做一条三个小孩去黑网吧的童年怀旧 3D 短片",
+   "family": "make_own"
+  },
+  {
+   "text": "学书呆与怪胎那个账号的路子做一条",
+   "family": "make_own"
+  }
+ ],
+ "should_not_trigger": [
+  {
+   "text": "把这条抖音视频下载下来按段复刻",
+   "family": "remake_other"
+  },
+  {
+   "text": "做一条人民的苦力怕",
+   "family": "renmin"
+  },
+  {
+   "text": "按大圆镜的路子做一条科普",
+   "family": "kepu"
+  }
+ ],
+ "near_neighbor": [
+  {
+   "text": "拆解一下书呆与怪胎这个账号为什么火",
+   "family": "account_analysis"
+  },
+  {
+   "text": "帮我检查这段 H3 提示词",
+   "family": "prompt_only"
+  }
+ ]
+}

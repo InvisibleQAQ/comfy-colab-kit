@@ -1,0 +1,22 @@
+interface:
+  display_name: "书呆与怪胎复刻"
+  short_description: "复刻和学习抖音「书呆与怪胎」的 3D 怀旧童年短片: 逐段复刻他的一条, 或用同一公式做原创"
+  default_prompt: "用 $shudai-guaitai-drama 复刻书呆与怪胎的一条片子: 先读 breakdown 和 toucai_remake, 再按做法 A 或 B 走."
+compatibility:
+  canonical_format: "agent-skills"
+  adapter_targets:
+    - "claude"
+    - "generic"
+  activation:
+    mode: "manual"
+    paths: []
+  execution:
+    context: "inline"
+    shell: "bash"
+  trust:
+    source_tier: "local"
+    remote_inline_execution: "forbid"
+    remote_metadata_policy: "allow-metadata-only"
+  degradation:
+    claude: "neutral-source-plus-adapter"
+    generic: "neutral-source"
