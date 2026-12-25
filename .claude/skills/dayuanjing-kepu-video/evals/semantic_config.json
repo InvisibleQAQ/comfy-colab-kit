@@ -1,0 +1,13 @@
+{
+  "positive_concepts": {
+    "style": {"weight": 0.36, "phrases": ["大圆镜", "大圓鏡"]},
+    "medium": {"weight": 0.36, "phrases": ["科普片", "科普视频", "科普短片", "科普脚本", "科普分镜", "科普短视频"]},
+    "making": {"weight": 0.16, "phrases": ["复刻", "做一条", "做条", "学大圆镜", "改成", "改得", "怎么写", "做一套", "逐镜检查", "设计", "新题材"]},
+    "craft": {"weight": 0.12, "phrases": ["选题", "角色库", "脚本", "写稿", "分镜", "旁白", "标题", "封面", "回扣", "结尾", "比喻"]}
+  },
+  "negative_concepts": {
+    "research": {"exclusive": true, "weight": 0.45, "phrases": ["分析这个抖音号", "账号分析", "为什么火", "分析更多作品", "粉丝和播放量", "样本数据"]},
+    "copy": {"exclusive": true, "weight": 0.45, "phrases": ["逐段复刻", "一比一重拍", "照搬原片"]},
+    "utility": {"exclusive": true, "weight": 0.45, "phrases": ["只写 H3 提示词", "检查 H3 提示词", "只唤醒", "只做发布审核", "重写成一个 skill", "翻译", "科普文章"]}
+  }
+}

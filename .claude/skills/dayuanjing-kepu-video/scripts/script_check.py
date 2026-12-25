@@ -1,72 +1,31 @@
-"""Mechanical checks for a narrated science-short script (大圆镜 style).
+"""Offline editorial cues for Chinese science shorts. No file writes or model calls.
 
-usage: python script_check.py <script.md|txt> [--cpm 245] [--json] [--strict]
-
-Input, either:
-  timed lines - any line holding a [mm:ss], [mm:ss.s] or [mm:ss–mm:ss] timestamp, e.g.
-                "- **s01** [00:00.3] 1995年……（13.2 秒）" or "[00:07] 男声：一——".
-                Lines without a timestamp (headings, notes) are ignored.
-  plain text  - no timestamps at all; sentences get times from the reading speed --cpm (characters per
-                minute, default 245, the 大圆镜 narration speed).
-
-Rules (WARN when broken), each held by 10 or all 11 of the 大圆镜 samples:
-  HOOK_QUESTION  an explicit question within the first 90 s (the 大圆镜 baseline counts character lines too)
-  ENDING_NO_ASK  the last 30 s do not ask for likes, follows or comments
-  CALLBACK       WARN only when the first and last 60 s share no content word at all; otherwise INFO listing
-                 the shared words. A topic noun alone (三星堆、茶叶) is enough to share, so judge by hand.
-Reference numbers (INFO), printed next to the 大圆镜 range so the script can be compared:
-  BEATS          turn or question lines per minute, longest stretch without one
-  STATS          length, characters per minute, precise numbers per minute (years counted separately),
-                 「你」 count
-
-The text cannot show whether one metaphor holds the film together, whether each metaphor is drawn on screen,
-or whether the ending elevates the subject: use the checklist in SKILL.md for those.
-Exit code is 0 unless --strict is given and a rule warns.
-
-Calibration, 2026-11-19, on Qwen transcripts of 11 大圆镜 samples (section 13 of the local, untracked
-00_da_yuan_jing_learning/llm/appraise_<key>.md); a threshold that 大圆镜 itself fails is a wrong threshold.
-  sample        likes   first question  beats/min  longest gap s  numbers/min  years
-  三星堆        245.9万  00:01 (char)    2.5        81             1.7          3
-  端粒与凋亡    142.0万  01:14           2.2        61             1.3          6
-  水稻           83.0万  00:58           1.9        68             2.7          3
-  麻醉           76.4万  00:05 (char)    2.1        140            0.3          1
-  怪诞虫         56.5万  00:06           2.7        93             1.6          4
-  玩梗           31.3万  00:27           2.5        79             1.0          7
-  小麦           28.6万  00:01 (char)    1.4        102            2.3          6
-  茶叶           27.4万  00:24           2.2        64             1.3          5
-  年薪50万       13.1万  00:00           4.2        42             2.6          4
-  胰岛素         12.1万  00:26 (char)    2.1        85             2.3          4
-  淋病            1.0万  06:54           1.3        82             2.5          9
-  GTA v3 script     -    01:51           1.7        84             5.8          16
-"(char)" marks a character line: one short character line is how 大圆镜 gets a question in early.
-None of these numbers tracks likes; they are reference ranges, not targets.
+Input is a spoken script, not a shot table. Accept plain sentences, [mm:ss.s],
+[mm:ss–mm:ss], and the legacy **s01** [mm:ss] …（5.0 秒） format.
+Time inferred from prose or a later cue is not evidence of a generation boundary.
 """
 import argparse
 import json
-import pathlib
+import math
 import re
-import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
-TS = re.compile(r"\[(\d{1,2}):(\d{2}(?:\.\d+)?)(?:\s*[–—\-~～至]\s*(\d{1,2}):(\d{2}(?:\.\d+)?))?\]")
-DUR = re.compile(r"[（(]\s*(\d+(?:\.\d+)?)\s*秒\s*[）)]\s*$")
-LABEL = re.compile(r"^(?:(?:旁白|女声|男声|角色|台词|字幕|画外音|[一-龥]{1,4}声)(?:[/／][^\s：:]{1,6})?"
-                   r"|[一-龥A-Za-z]{1,6}(?=[（(]))(?:[（(][^）)]{0,16}[）)])?[：:]")
-QUESTION = re.compile(r"[？?]|[吗呢么][。！!…—\s]*$|为什么|为何|怎么|如何|是谁|难道|凭什么|到底|究竟|哪[里儿个些]|多少")
-TURN = re.compile(r"可是|然而|但是|但|不过|却|没想到|竟然|其实|真相|反而|偏偏|谁知|直到"
-                  r"|(?:^|[，。！？；\s])可(?![以能怕爱靠口乐见惜])")
-ASK = re.compile(r"点赞|关注|三连|评论区|订阅|下期见|转发给|记得收藏")
-NUMBER = re.compile(r"\d+(?:\.\d+)?\s*(?:年|米|万|亿|吨|秒|分钟|小时|天|倍|个|株|岁|次|%|度|公里|克|份)"
-                    r"|[一二三四五六七八九十百千万两]+(?:年|米|万|亿|吨|秒|分钟|小时|天|倍|株|岁|次|成)")
-YEAR = re.compile(r"\d{4}\s*年|[零〇一二三四五六七八九]{4}年")
-VAGUE = re.compile(r"[一两]\s*\S")  # 一次、一株、两米: not a precise number
-CJK = re.compile(r"[一-龥]+")
-FUNC = set("的了是在一着把被让为和就都也又还才而与及或么吗呢啊吧这那个们有不人地得")
-COMMON = set("我们 他们 你们 它们 没有 什么 就是 但是 可是 自己 已经 不是 还是 这样 那么 因为 所以 如果 时候 现在 "
-             "一样 起来 出来 下去 知道 真的 这些 那些 之后 之前 一下 怎么 为了 成了 到了 开始 发现 作为 而是".split())
-HOOK_S, CALLBACK_S, ASK_S = 90.0, 60.0, 30.0
-# min-max of the calibration table in the module docstring
-REF_BEATS, REF_GAP, REF_CPM, REF_NUM = (1.3, 4.2), (42, 140), (207, 288), (0.3, 2.7)
+CLOCK = r"(\d+):(\d{2}(?:\.\d+)?)"
+STAMP = re.compile(rf"\[{CLOCK}(?:\s*[–—~～至-]\s*{CLOCK})?\]")
+DURATION = re.compile(r"[（(]\s*(\d+(?:\.\d+)?)\s*秒\s*[）)]\s*$")
+SPEAKER = re.compile(
+    r"^(?:旁白|男声|女声|画外音|字幕|角色|台词|[一-龥]{1,4}声|[一-龥A-Za-z]{1,8}(?=[（(]))"
+    r"(?:[/／][^：:]{1,8})?(?:[（(][^）)]{1,32}[）)])?[：:]\s*"
+)
+QUESTION = re.compile(r"[？?]|为什么|为何|怎么|如何|凭什么|究竟|难道|[吗呢][。！…]*$")
+TURN = re.compile(r"然而|可是|但|偏偏|直到|没想到|却|原来|反而|其实|竟然")
+ASK = re.compile(r"点赞|三连|下期见|转发给|记得收藏|(?:请|记得|欢迎|点个|别忘了).{0,5}(?:关注|评论|订阅)|关注我")
+NUMBER = re.compile(r"(?:\d+(?:\.\d+)?|[零〇幺一二三四五六七八九十百千万亿两]+)"
+                    r"\s*(?:公里|分钟|小时|年|米|万|亿|吨|秒|天|倍|个|株|岁|次|%|度|克|份|成)")
+YEAR = re.compile(r"(?:\d{4}|[零〇幺一二三四五六七八九]{4})\s*年")
+FILLER = set("的了是在一着把被让为和就都也又还才而与及或么吗呢啊吧这那个们有不人地得")
+COMMON = set("我们 他们 你们 自己 已经 这样 现在 时候 开始 为什么 什么 多少 怎么 这里 那里 这个".split())
 
 
 @dataclass
@@ -74,137 +33,170 @@ class Line:
     t: float
     end: float
     text: str
+    explicit: bool = False
 
 
 @dataclass
 class Result:
-    level: str  # PASS | WARN | INFO
+    level: str
     code: str
     message: str
 
 
-def clean(s: str) -> str:
-    s = DUR.sub("", s).strip()
-    s = re.sub(r"\*\*[^*]*\*\*", "", s)  # **s01** segment ids
-    s = s.strip(" -*\t“”\"「」『』")
-    return LABEL.sub("", s).strip(" “”\"「」")
-
-
 def chars(s: str) -> int:
-    """Spoken units: each Chinese character, each English word and each digit run counts as one."""
     return len(re.findall(r"[一-龥]|[A-Za-z]+|\d+", s))
 
 
+def numbers(s: str) -> list[str]:
+    return [x for x in NUMBER.findall(s) if not re.fullmatch(r"[一两]\s*\S", x)]
+
+
+def clean(s: str) -> str:
+    s = re.sub(r"^[-* ]*\*\*s\d+\*\*\s*", "", s.strip(), flags=re.I)
+    return SPEAKER.sub("", s.strip(" -*\t")).strip(" “”「」『』\"")
+
+
+def seconds(m: str, s: str, row: int) -> float:
+    if float(s) >= 60:
+        raise ValueError(f"第 {row} 行秒数必须小于 60")
+    return int(m) * 60 + float(s)
+
+
 def parse(text: str, cpm: float = 245) -> list[Line]:
-    timed = []
-    for raw in text.splitlines():
-        m = TS.search(raw)
-        if not m:
+    if not math.isfinite(cpm) or cpm <= 0:
+        raise ValueError("每分钟字数须为正数")
+    cues = []
+    for row, raw in enumerate(text.splitlines(), 1):
+        if raw.lstrip().startswith(("#", "|")):
             continue
-        t = int(m.group(1)) * 60 + float(m.group(2))
-        dm = DUR.search(raw)
-        d = float(dm.group(1)) if dm else None
-        if d is None and m.group(3):  # [mm:ss–mm:ss] range
-            d = int(m.group(3)) * 60 + float(m.group(4)) - t
-        body = clean(raw[m.end():])
-        if body:
-            timed.append((t, d if d and d > 0 else None, body))
-    if timed:
-        out = []
-        for i, (t, d, body) in enumerate(timed):
-            nxt = timed[i + 1][0] if i + 1 < len(timed) else None
-            end = t + d if d else (nxt if nxt is not None and nxt > t else t + chars(body) * 60 / cpm)
-            out.append(Line(t, end, body))
-        return out
-    out, t = [], 0.0
-    for sent in re.split(r"(?<=[。！？!?])|\n", text):
-        sent = clean(sent)
-        if not sent or sent.startswith("#"):
+        stamp = STAMP.search(raw)
+        if not stamp:
+            if re.search(r"\[\d+[:：]", raw):
+                raise ValueError(f"第 {row} 行时间码不完整")
             continue
-        d = chars(sent) * 60 / cpm
-        out.append(Line(t, t + d, sent))
-        t += d
-    return out
+        if STAMP.search(raw, stamp.end()):
+            raise ValueError(f"第 {row} 行有多个时间码，请每段独占一行")
+        m, s, stop_m, stop_s = stamp.groups()
+        start = seconds(m, s, row)
+        stop = seconds(stop_m, stop_s, row) if stop_m else None
+        body = raw[stamp.end():].strip()
+        duration = DURATION.search(body)
+        if duration:
+            end = start + float(duration[1])
+            if stop is not None and not math.isclose(end, stop, abs_tol=1e-6):
+                raise ValueError(f"第 {row} 行起止与标注时长不符")
+            stop = end
+            body = body[:duration.start()]
+        if stop is not None and stop <= start:
+            raise ValueError(f"第 {row} 行结束时间须晚于开始")
+        spoken = clean(body)
+        if not chars(spoken):
+            raise ValueError(f"第 {row} 行缺少口播")
+        cues.append((start, stop, spoken))
+
+    lines = []
+    if cues:
+        for i, (start, stop, spoken) in enumerate(cues):
+            inferred = start + chars(spoken) * 60 / cpm
+            if i + 1 < len(cues) and cues[i + 1][0] > start:
+                inferred = cues[i + 1][0]
+            lines.append(Line(start, stop if stop is not None else inferred, spoken, stop is not None))
+    else:
+        start = 0.0
+        for raw in text.splitlines():
+            if raw.lstrip().startswith(("#", "|", "```")):
+                continue
+            for part in re.split(r"(?<=[。！？!?])", raw):
+                spoken = clean(part)
+                if chars(spoken):
+                    end = start + chars(spoken) * 60 / cpm
+                    lines.append(Line(start, end, spoken))
+                    start = end
+    return lines
 
 
 def mmss(t: float) -> str:
     return f"{int(t) // 60:02d}:{int(t) % 60:02d}"
 
 
-def content_grams(s: str, lo: int = 2, hi: int = 6) -> set[str]:
+def content_grams(s: str) -> set[str]:
     grams = set()
-    for run in CJK.findall(s):
-        for n in range(lo, min(hi, len(run)) + 1):
-            for i in range(len(run) - n + 1):
-                g = run[i:i + n]
-                if g[0] not in FUNC and g[-1] not in FUNC and g not in COMMON:
-                    grams.add(g)
+    for run in re.findall(r"[一-龥]+", s):
+        for size in range(2, min(len(run), 6) + 1):
+            for i in range(len(run) - size + 1):
+                word = run[i:i + size]
+                if word[0] not in FILLER and word[-1] not in FILLER and word not in COMMON:
+                    grams.add(word)
     return grams
-
-
-def numbers(s: str) -> list[str]:
-    """Precise numbers with a unit (2.53米、三十六年、1995年); a bare 一/两 plus a unit does not count."""
-    return [n for n in NUMBER.findall(s) if not VAGUE.fullmatch(n)]
 
 
 def check(lines: list[Line]) -> list[Result]:
     if not lines:
-        return [Result("WARN", "PARSE", "no lines found")]
+        return [Result("WARN", "PARSE", "没有可读口播，请提供独立文稿")]
+    out = []
     total = max(x.end for x in lines)
-    minutes = total / 60
-    res = []
-
+    if total <= 0:
+        return [Result("WARN", "TIMELINE", "时长须大于零")]
+    for i, x in enumerate(lines):
+        if i and x.t < lines[i - 1].end - 1e-6:
+            out.append(Result("WARN", "TIMELINE", f"{mmss(x.t)} 与前段重叠或时间倒序"))
+        if x.explicit and x.end - x.t > 15 + 1e-6:
+            out.append(Result("WARN", "SEGMENT", f"{mmss(x.t)} 超过 15 秒，核对生成切点"))
     q = next((x for x in lines if QUESTION.search(x.text)), None)
-    found = f"first question at {mmss(q.t)}: {q.text[:40]}" if q else "no question in the whole script"
-    ok = q is not None and q.t <= HOOK_S
-    res.append(Result("PASS" if ok else "WARN", "HOOK_QUESTION",
-                      found + ("" if ok else f" (10 of 11 大圆镜 samples: within 0-74 s)")))
-
-    head = " ".join(x.text for x in lines if x.t < CALLBACK_S)
-    tail = " ".join(x.text for x in lines if x.end > total - CALLBACK_S)
-    shared = content_grams(head) & content_grams(tail)
-    shared = sorted((w for w in shared if not any(w != o and w in o for o in shared)), key=len, reverse=True)
-    res.append(Result("INFO" if shared else "WARN", "CALLBACK",
-                      f"first and last {CALLBACK_S:.0f} s share: {'、'.join(shared[:6])} (judge whether it is a real callback)"
-                      if shared else f"no content word shared between the first and last {CALLBACK_S:.0f} s"))
-
-    asks = [x for x in lines if x.end > total - ASK_S and ASK.search(x.text)]
-    res.append(Result("WARN" if asks else "PASS", "ENDING_NO_ASK",
-                      f"asks the audience at {mmss(asks[0].t)}: {asks[0].text[:40]}" if asks
-                      else "the ending does not ask for likes, follows or comments"))
-
-    beats = [x.t for x in lines if TURN.search(x.text) or QUESTION.search(x.text)]
-    marks = [0.0] + beats + [total]
-    g, a, b = max((y - x, x, y) for x, y in zip(marks, marks[1:]))
-    res.append(Result("INFO", "BEATS", f"{len(beats) / minutes:.1f} turn or question lines per minute "
-                      f"(大圆镜 {REF_BEATS[0]}-{REF_BEATS[1]}); longest stretch without one {g:.0f} s, "
-                      f"{mmss(a)}-{mmss(b)} (大圆镜 {REF_GAP[0]}-{REF_GAP[1]} s)"))
-
-    nums = [n for x in lines for n in numbers(x.text)]
-    years = sum(bool(YEAR.fullmatch(n)) for n in nums)
-    you = sum(x.text.count("你") for x in lines)
-    n_chars = sum(chars(x.text) for x in lines)
-    res.append(Result("INFO", "STATS", f"{mmss(total)} long; {n_chars / minutes:.0f} chars/min "
-                      f"(大圆镜 {REF_CPM[0]}-{REF_CPM[1]}); {len(nums) / minutes:.1f} precise numbers/min "
-                      f"(大圆镜 {REF_NUM[0]}-{REF_NUM[1]}), {years} of them years; 「你」 x{you}"))
-    return res
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("script")
-    ap.add_argument("--cpm", type=float, default=245)
-    ap.add_argument("--json", action="store_true")
-    ap.add_argument("--strict", action="store_true")
-    a = ap.parse_args()
-    res = check(parse(pathlib.Path(a.script).read_text(encoding="utf-8"), a.cpm))
-    if a.json:
-        print(json.dumps([asdict(r) for r in res], ensure_ascii=False, indent=1))
+    out.append(Result("PASS" if q and q.t <= 90 else "WARN", "HOOK_QUESTION",
+                      f"首个问句线索 {mmss(q.t)}，{q.text[:32]}" if q else "未见显式问句，复查画面悬念"))
+    out.append(Result("INFO", "OPENING", "另查前三秒能否认出主体和异常，问号不能替代画面"))
+    # Disjoint sets of lines: a short film must not match a sentence against itself.
+    window = min(60, total / 3)
+    head = [x.text for x in lines if x.t < window]
+    tail = [x.text for x in lines if x.t >= window and x.end > total - window]
+    common = content_grams(" ".join(head)) & content_grams(" ".join(tail))
+    words = []
+    for word in sorted(common, key=lambda w: (-len(w), w)):
+        if not any(word in longer for longer in words):
+            words.append(word)
+        if len(words) == 6:
+            break
+    if not head or not tail:
+        out.append(Result("INFO", "CALLBACK", "无法分离首尾，请对看开头与末镜"))
+    elif words:
+        out.append(Result("INFO", "CALLBACK", "首尾共词 " + "、".join(words) + "，另查动作是否改变含义"))
     else:
-        for r in res:
+        out.append(Result("WARN", "CALLBACK", "未见首尾共词，请复核视觉或声音回扣"))
+    ask = next((x for x in lines if x.end > total - 30 and ASK.search(x.text)), None)
+    out.append(Result("WARN" if ask else "PASS", "ENDING_NO_ASK",
+                      f"{mmss(ask.t)} 可能求互动，{ask.text[:32]}" if ask else "结尾未检出求互动用语"))
+    marks = sorted(x.t for x in lines if QUESTION.search(x.text) or TURN.search(x.text))
+    gap, at = max((b - a, a) for a, b in zip([0.0] + marks, marks + [total]))
+    out.append(Result("INFO", "BEATS", f"问句或转折 {len(marks)} 处，最长间隔 {gap:.1f} 秒，从 {mmss(at)} 起"))
+    nums = numbers(" ".join(x.text for x in lines))
+    mode = "标注" if all(x.explicit for x in lines) else "含估算"
+    rate = sum(chars(x.text) for x in lines) * 60 / total
+    out.append(Result("INFO", "STATS", f"{mode} {mmss(total)}，约 {rate:.0f} 字/分，"
+                      f"数字线索 {len(nums)} 处，含年份 {sum(bool(YEAR.fullmatch(n)) for n in nums)} 处，请手工对表"))
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("script", type=Path)
+    parser.add_argument("--cpm", type=float, default=245)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--strict", action="store_true")
+    args = parser.parse_args()
+    try:
+        results = check(parse(args.script.read_text(encoding="utf-8-sig"), args.cpm))
+    except (OSError, ValueError) as error:
+        results = [Result("WARN", "PARSE", str(error))]
+    if args.json:
+        print(json.dumps([asdict(r) for r in results], ensure_ascii=False, indent=2))
+    else:
+        for r in results:
             print(f"{r.level:<5} {r.code:<14} {r.message}")
-    sys.exit(1 if a.strict and any(r.level == "WARN" for r in res) else 0)
+    if any(r.code == "PARSE" for r in results):
+        return 2
+    return int(args.strict and any(r.level == "WARN" for r in results))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

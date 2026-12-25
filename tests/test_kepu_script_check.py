@@ -1,7 +1,12 @@
 """Tests for the script checker shipped with the dayuanjing-kepu-video skill."""
 import importlib.util
+import json
+import re
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
@@ -73,3 +78,60 @@ def test_english_words_count_as_one_spoken_unit():
 def test_precise_numbers_skip_vague_ones_and_count_years():
     assert sc.numbers("1995年，一次实验，2.53米，三十六年，两米") == ["1995年", "2.53米", "三十六年"]
     assert sc.YEAR.fullmatch("一九六四年") and not sc.YEAR.fullmatch("三十六年")
+
+
+def test_short_script_cannot_match_the_middle_line_against_itself():
+    script = "[00:00–00:05] 星星为何消失？\n[00:05–00:10] 深海怪物。\n[00:10–00:15] 鲜花绽放。"
+    assert "CALLBACK" in codes(sc.check(sc.parse(script)), "WARN")
+
+
+def test_only_explicit_durations_flag_long_segments():
+    assert "SEGMENT" in codes(sc.check(sc.parse("[00:00–00:15.1] 发生了什么？")), "WARN")
+    assert "SEGMENT" not in codes(sc.check(sc.parse("[00:00–00:15] 发生了什么？")), "WARN")
+    inferred = sc.parse("[00:00] 灯为什么灭了？\n[00:42] 灯又亮了。")
+    assert "SEGMENT" not in codes(sc.check(inferred), "WARN")
+
+
+@pytest.mark.parametrize("timestamp", ["[00:60]", "[00:03–00:01]", "[00:00–00:00]", "[00:0]"])
+def test_bad_timestamp_cannot_fall_back_to_reading_speed(timestamp):
+    with pytest.raises(ValueError):
+        sc.parse(f"{timestamp} 车轮怎么倒转？")
+
+
+def test_overlapping_cues_and_inconsistent_duration():
+    lines = sc.parse("[00:00–00:06] 镜面为何碎了？\n[00:05] 镜面里的影子。")
+    assert "TIMELINE" in codes(sc.check(lines), "WARN")
+    with pytest.raises(ValueError):
+        sc.parse("[00:00–00:06] 同一个镜头。（9秒）")
+
+
+def test_worked_example_is_executable_and_ignores_the_storyboard():
+    example = Path(sc.__file__).parents[1] / "references" / "wheel.md"
+    lines = sc.parse(example.read_text(encoding="utf-8"))
+    assert len(lines) == 8
+    assert lines[0].text == "车往前，轮子怎么在倒转？"
+    assert lines[-1].end == 60
+    assert not codes(sc.check(lines), "WARN")
+
+
+def test_skill_relative_links_resolve_from_the_referring_file():
+    skill = Path(sc.__file__).parents[1]
+    for page in skill.rglob("*.md"):
+        for link in re.findall(r"\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+            if link.startswith(("https://", "http://", "#")):
+                continue
+            target = page.parent / link.partition("#")[0]
+            assert target.is_file(), f"{page.relative_to(skill)} -> {link}"
+
+
+@pytest.mark.parametrize(
+    ("args", "expected", "code"),
+    [([], 0, "SEGMENT"), (["--strict"], 1, "SEGMENT"), (["--cpm", "0"], 2, "PARSE")],
+)
+def test_json_cli_exit_codes(tmp_path, args, expected, code):
+    script = tmp_path / "稿件.md"
+    script.write_text("[00:00–00:19] 为什么？", encoding="utf-8-sig")
+    result = subprocess.run([sys.executable, sc.__file__, str(script), "--json", *args],
+                            capture_output=True, text=True)
+    assert result.returncode == expected
+    assert code in {r["code"] for r in json.loads(result.stdout)}

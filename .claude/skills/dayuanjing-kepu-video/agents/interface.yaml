@@ -1,0 +1,20 @@
+interface:
+  display_name: "大圆镜风格科普片"
+  short_description: "从可查证的科学问题写到能拍的分镜，诊断比喻与回扣，逐段验收。"
+  default_prompt: "用 $dayuanjing-kepu-video 规划一条原创科普片。先给首尾两镜、证据和比喻边界，再写带时间的分镜。"
+compatibility:
+  canonical_format: agent-skills
+  adapter_targets: [claude, openai]
+  activation:
+    mode: manual
+    paths: []
+  execution:
+    context: inline
+    shell: bash
+  trust:
+    source_tier: local
+    remote_inline_execution: forbid
+    remote_metadata_policy: allow-metadata-only
+  degradation:
+    claude: 从仓库技能入口读取，按需加载参考资料
+    openai: 通过 AGENTS.md 引用同一份技能
