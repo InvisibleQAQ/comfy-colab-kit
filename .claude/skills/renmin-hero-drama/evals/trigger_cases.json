@@ -2,6 +2,10 @@
  "recommended_threshold": 0.4,
  "should_trigger": [
   {
+   "text": "用 MiniMax H3 做一条人民的超级英雄短剧，走网关 API，768P",
+   "family": "make_own"
+  },
+  {
    "text": "做一条人民的苦力怕，照人民的超级英雄那类爆款来",
    "family": "reference_hit"
   },
@@ -43,6 +47,10 @@
   }
  ],
  "should_not_trigger": [
+  {
+   "text": "检查网关 API 状态，看看 MiniMax H3 能不能生成 768P 视频",
+   "family": "gate_ops"
+  },
   {
    "text": "做一条宫崎英高的逆袭人物短剧",
    "family": "biopic"

@@ -2,6 +2,10 @@
  "recommended_threshold": 0.4,
  "should_trigger": [
   {
+   "text": "用 MiniMax H3 生成一条游戏制作人的 AI 人物短剧，默认 768P",
+   "family": "make_own"
+  },
+  {
    "text": "按宫崎英高那条视频的路子，帮我做一条小岛秀夫的逆袭短剧",
    "family": "reference_hit"
   },

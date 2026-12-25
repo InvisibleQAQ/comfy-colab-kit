@@ -69,8 +69,9 @@
 
 ## 6. 生成
 
-- 首选本仓库的 Colab 网关：G4、`minimax-h3-video-full`、满血 20 步、720P。开机前问用户，见 `h3-video-remake` 和 `docs/STUDIO.md`。
-- **Colab 没有 GPU 时的备用：AutoDL 托管工作流 `minimax_h3_zm_u24`。**【实测】
+- 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 **MiniMax H3** 生成原生 **768P**。每段 4–15 整秒。只有用户要求时才选 2K。保存任务 ID，提交结果不明时先[查原任务](../../../../docs/AGENT_SKILL.md#minimax-h3-video)，没拿到 ID 先核对用量。
+- 仅在用户指定 Colab 时，每次唤醒前先问用户。选 `minimax-h3-video-full` 和「Colab · 工作流」，标准 20 步，关闭闪电，720P。开机、隧道和保活见 `h3-video-remake` 和 `docs/STUDIO.md`。
+- **用户另行同意后可改用 AutoDL 托管工作流 `minimax_h3_zm_u24`。**【实测】
   - 按秒付费（768p 白天 ¥0.05/s），用前问用户。
   - 令牌放在 `.env` 的 `AUTODL_TOKEN`，不打印。
   - 命令：`python -I scripts/autodl.py run <段>/config.json <段>/src/<段>_v1.mp4`。
@@ -87,7 +88,7 @@
 2. **H3 会自己在画面底部烧字幕。**【实测】
    - 6 段里 a4、a6 有，都是台词段。提示词里都写了「No subtitles or on-screen text appear.」，没有拦住。
    - 台词越多越容易出现，所以故事片要每段查。
-   - 用 `python -I scripts/burn_scan.py <输出>` 找时间段和框，在全尺寸帧上核对后交给 `prep_clip.sh` 抹掉，我们的白字台词盖在上面。
+   - 用 `python -I scripts/burn_scan.py <输出>` 找时间段和框，在全尺寸帧上核对后处理。`prep_clip.sh` 的固定裁切仅适用于 AutoDL 素材，我们的白字台词盖在上面。
    - 抹掉的位置在正常播放时看不太出来，放大看有一点横向涂抹。
 3. 看联系表：
    - 主角外形是否走样：长手、长脸、颜色变了。
@@ -96,20 +97,20 @@
 
 ## 8. 包装和拼接
 
-1. `bash scripts/prep_clip.sh <输出> _prep/<段>.mp4 [x:y:w:h:t0:t1]`：把 1344×768 裁成 1344×756（16:9），可选抹字。GPU 编码（Mac 用 VideoToolbox，Windows 用 NVENC，`KIT_VIDEO_BACKEND` 可强制），裁切和抹字在 CPU。Colab 720P（1280×736）不用这一步，`assemble_film.py` 自己裁。
+1. 保留网关原始 MP4。默认按首段原生尺寸拼接，片尾卡也用同一尺寸。仅 AutoDL 旧流程使用 `bash scripts/prep_clip.sh <输出> _prep/<段>.mp4 [x:y:w:h:t0:t1]`：把 1344×768 裁成 1344×756（16:9），可选抹字。GPU 编码（Mac 用 VideoToolbox，Windows 用 NVENC，`KIT_VIDEO_BACKEND` 可强制），裁切和抹字在 CPU。Colab 720P（1280×736）不用这一步，`assemble_film.py` 自己裁。
 2. 每段写 `subs.json`，时间是段内时钟：
    - `yellow`：花字。普通文本是左上场景字，`[T]` 是开场大标题，`[R]` 是红色竖排安全提示，`[E]` 是片尾卡。
    - `white`：底部台词。时间取 qc 听写的实际说话时间，前提早 0.08 s、后延 0.15 s。
 3. 片尾卡：4 s 黑场加静音轨（`ffmpeg -f lavfi color=black … anullsrc …`，用 `h264_videotoolbox`）。`[E]` 写名字和「超级人民 · 第 N 期」，白字写「本故事纯属虚构，人物情节与现实无关」。
 4. `film.json` 列出各段和片尾卡，运行：
-   `python scripts/assemble_viral.py film.json final/<片名>.mp4 --size 1280x720`
+   `python scripts/assemble_viral.py film.json final/<片名>.mp4`
    - 内部调 `ai-biopic-drama/scripts/assemble_film.py`：
      - 叠字用 PIL 画好的透明 PNG；
      - 音频响度归一到 −14 LUFS。
 5. 验收：
-   - `ffprobe` 显示 1280×720、时长对。
+   - 用 `ffprobe` 核对成片尺寸和时长。
    - 按时间点抽 9–12 帧拼成联系表，核对每条花字和台词的位置。
-   - 红色竖排字在 1280 宽下能读。
+   - 红色竖排字在成片尺寸下能读。
 
 ## 9. 配乐
 
@@ -157,6 +158,6 @@ python -I .claude/skills/douyin-account-breakdown/scripts/watch.py qwen .claude/
 - [ ] `story_check.py` 0 WARN。
 - [ ] 主角外形照原作；非人形角色的提示词里没有需要手的动作。
 - [ ] 每段 qc：台词全、没有烧进去的字幕（`burn_scan.py`）、外形和道具连贯。
-- [ ] 成片 1280×720、−14 LUFS，花字和台词位置核对过，没有 AI 标识。
+- [ ] 成片保留原生分辨率、−14 LUFS，花字和台词位置核对过，没有 AI 标识。
 - [ ] 对照爆款盲看一遍，弱项看过。
 - [ ] 文稿、标题、简介过了 `yuwen-publish-precheck`；配乐发布时在抖音加。
