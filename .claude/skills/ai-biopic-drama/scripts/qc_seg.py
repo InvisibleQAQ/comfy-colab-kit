@@ -7,7 +7,8 @@ expected line per row). Prints the render length, speech intervals (silencedetec
 start/end, speaker letter and a voice note, whether it hears music or extra voices, and the expected lines.
 Writes segNN/qc/<render>_qc.txt (Qwen's answer) and segNN/sheet_<render>.jpg (one frame every 0.5 s).
 Then look at the sheet yourself and measure F0 per line with f0.py when two speakers could be confused.
-Needs the h3-video-remake scripts (remake_tools.py, llm.py) and BAI_LIAN_* in the repo .env.
+Needs the h3-video-remake scripts (remake_tools.py, llm.py) and BAI_LIAN_* in the repo .env ("Qwen" here means
+whatever llm.py's `qwen` word points at: Qwen omni, or Gemini on Vertex AI with BAI_LIAN_PROTOCOL=VERTEX).
 """
 import json
 import pathlib

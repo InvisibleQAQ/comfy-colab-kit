@@ -22,6 +22,8 @@ description: 拆解一个抖音账号为什么能做成：用 BrowserOS neo 读�
   - 看片首选：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 备选：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（能接收视频的 omni 模型，例如 `qwen3.5-omni-plus`）
   - `GEMINI_MODEL` 是 qwen3.7-plus 时（2026-11-19 实测）：`watch.py gemini` 只能走 chat 分支的 `video_url`；`GEMINI_PROTOCOL=OPENAI_RESPONSE` 会返回 400。它不接收音频，视频里的音轨会被丢掉，旁白和台词要用 omni 模型听。6.5 分钟、12 MB 的代理文件约 55 秒、约 13.4 万个视频 token。
+  - `GEMINI_MODEL` 是 qwen3.8-max-0902 时 (2026-12-10 实测): 同样是 `OPENAI_RESPONSE` 返回 400 ("Input file must be a valid PDF"). 不改 `.env`, 在命令前加 `WATCH_GEMINI_PROTOCOL=chat` 走 chat 分支即可. 3.5 到 9 分钟的代理文件每条 6 到 8 分钟出结果; 能读出烧录字幕, 但听不到声音, 配音和 BGM 用 `watch.py qwen` (omni) 另外听.
+  - Vertex AI (2026-12-19 起 `.env` 的默认): `GEMINI_PROTOCOL=VERTEX` / `BAI_LIAN_PROTOCOL=VERTEX` 让 `watch.py gemini` / `qwen` 把视频发给 Vertex 上的 `GEMINI_MODEL` / `BAI_LIAN_MODEL` (现在两个都是 `gemini-3.8-flash`, 画面和音轨一起看). 还要 `VERTEX_PROJECT`, 可选 `VERTEX_LOCATION` (global), `VERTEX_FPS` (2), `VERTEX_THINKING` (medium). 没有 key: 认证是 `gcloud auth application-default login`, 要装 `google-genai` 包. 2026-12-19 实测: `gemini-4-neon` / `gemini-4-carbon` 在这个计费账号上返回 403 "Access requires an eligible paid billing account" (11 月 22 日起就时好时坏, 要找 Google 开通), `watch.py` 遇到它直接退出, 先问用户再换模型; `gemini-4-hydrogen` / `gemini-4-argon` 当天下午一直 429 (共享算力不够, 项目配额是 Unlimited); 3.8 Flash, 3.7 Flash, 3.5 Flash, 3.1 Pro preview 都稳定. 3.8 Flash 看 15 秒片段 13 秒出结果, 逐镜头和字幕准确.
 - 本机 `ffmpeg` 能用 GPU：Windows 上带 CUDA（NVDEC、`scale_cuda`、`h264_nvenc`），Mac 上用 VideoToolbox（Homebrew 版自带，`scale_vt`、`h264_videotoolbox`）。`proxy_gpu.sh` 按系统自动选。Python 装有 `openai` 包。
 
 ## 风险与限制

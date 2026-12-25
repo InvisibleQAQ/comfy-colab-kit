@@ -22,6 +22,7 @@ description: 把一条参考短视频（抖音等）按剧情切成不超过 15 
   - 看视频：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 听音频：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（需要能接收 `input_audio` 的 omni 模型）
   - `GEMINI_MODEL` 是 qwen3.7-plus 时（2026-11-19 实测）：只能走 chat 接口的 `video_url`；`GEMINI_PROTOCOL=OPENAI_RESPONSE` 走的 `input_file` 会返回 400「不支持 PDF 输入」。它不接收音频，视频里的音轨会被丢掉，有一次还说成「没人说话」，所以台词和说话人一律交给 omni 模型听。`.env` 里 `GEMINI_PROTOCOL` 出现了两次，`load_env` 取后一次。
+  - Vertex AI (2026-12-19 起 `.env` 的默认): `GEMINI_PROTOCOL=VERTEX` / `BAI_LIAN_PROTOCOL=VERTEX` 让 `llm.py gemini` (视频) / `llm.py qwen` (音频 mp3, wav, m4a, aac, flac, ogg) 改发给 Vertex 上的 `GEMINI_MODEL` / `BAI_LIAN_MODEL` (现在两个都是 `gemini-3.8-flash`). 还要 `VERTEX_PROJECT`, 可选 `VERTEX_LOCATION`, `VERTEX_FPS`, `VERTEX_THINKING`; 认证是 `gcloud auth application-default login`, 要装 `google-genai`. `llm.py` 遇到 429/503 最多重试 3 次 (等 15, 30, 45 秒), 其他错误直接报错. 2026-12-19 实测只听 40 秒音轨: Neon 和 3.8 Flash 的台词, 说话人都与人工核对的台词表基本一致 (各听错 1 到 2 处, 3.8 Flash 漏了 12.8 到 15 秒的两句, 又把配乐里的童声当成了台词); `qc_seg.py` 用 3.8 Flash 时 5 句台词和说话人全对. Gemini 4 的 Neon / Carbon 在这个计费账号上返回 403 "eligible paid billing account", Hydrogen / Argon 当天一直 429.
 - 本机有 `ffmpeg`、`ffprobe`、Python 的 `openai` 包；建议装 `rea-video`（切点、人声和配乐分轨、OCR 字幕）。
 - 浏览器操作使用 BrowserOS neo，并且已经存好 `studioUpload`、`studioSeg` 两个助手。新电脑或新浏览器配置里没有，按 `browseros/README.md` 存一次。
 

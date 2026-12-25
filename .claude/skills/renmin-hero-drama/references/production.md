@@ -146,7 +146,7 @@ python -I .claude/skills/renmin-hero-drama/scripts/watch_chat.py gemini cmp/prom
 python -I .claude/skills/douyin-account-breakdown/scripts/watch.py qwen .claude/skills/renmin-hero-drama/templates/omni_prompt.txt cmp/omni.md cmp/proxy.mp4
 ```
 
-- `watch_chat.py` 把 `GEMINI_PROTOCOL` 改成 chat。`.env` 里设的 `OPENAI_RESPONSE` 会让网关返回 400「Input file must be a valid PDF」。【实测】
+- `watch_chat.py` 把 `GEMINI_PROTOCOL` 改成 chat。`.env` 里设的 `OPENAI_RESPONSE` 会让网关返回 400「Input file must be a valid PDF」。【实测】`GEMINI_PROTOCOL=VERTEX` 时它原样放行, 两条命令都走 Vertex (见 douyin-account-breakdown 技能的 `.env` 说明)。
 - 读第 2、7、8、12 节，和 `viral_breakdown.md` 第 2 节的节拍表逐项对照。
 - omni 对配乐的描述不可信，忽略。
 

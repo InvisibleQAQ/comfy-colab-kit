@@ -191,8 +191,8 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    drive the Studio with BrowserOS neo without real clicks (uploads through the saved `studioUpload` helper;
    never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 720P (768P only
    if asked). One segment at a time: submit, wait, download, check, then the next; never queue a batch.
-7. **Per-segment QC.** The `GEMINI_*` model watches the picture; Qwen omni (`BAI_LIAN_*`) hears the lines and
-   speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
+7. **Per-segment QC.** The `GEMINI_*` model watches the picture; the `BAI_LIAN_*` model (Qwen omni, or Gemini on
+   Vertex AI when `BAI_LIAN_PROTOCOL=VERTEX`) hears the lines and speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
 8. **Assembly, on the local GPU only.** The scripts pick the backend from the platform
    (`KIT_VIDEO_BACKEND=cuda|videotoolbox` overrides):
    - Windows, RTX 4090: NVDEC, `scale_cuda`, `overlay_cuda`, NVENC (plus a libplacebo/Vulkan pass from the BtbN
