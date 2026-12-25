@@ -8,6 +8,9 @@ The skill script draws two layers: "yellow" (narration) and "white" (dialogue, b
   "[T]" + text      -> opening title, top centre, larger
   "[E]" + text      -> end card title, centre of the frame
   "[R]" + text      -> red safety note 「剧情需要，危险动作，请勿模仿」, vertical, left edge
+  "[S]" + text      -> the hero's bracketed thought 「（猫！猫！）」: bold yellow with a dark outline, about 1.5x the
+                       scene cards, centred left of centre at mid height (where 贞子's bracketed captions sit); the
+                       full-width brackets are kept as written
 The skill scripts are not modified; we patch film_plan.styles_for and film_kit.text_rgba at runtime.
 """
 import pathlib
@@ -36,7 +39,10 @@ def styles_for(w, h):
                baseline=round(190 * k), pitch=round(22 * k), align="left",
                edge={**white["edge"], "Ag": 0.25, "As": 0.6})
     end = dict(title, size=round(72 * k), baseline=round(330 * k), pitch=round(96 * k), fill=(255, 255, 255))
-    _EXTRA.update(title=title, red=red, end=end)
+    thought = dict(white, font="sans_bold", size=round(51 * k), fill=(255, 222, 40), x=round(400 * k),
+                   baseline=round(378 * k), pitch=round(62 * k), align="center",
+                   edge={**white["edge"], "Ao": 1.0, "wo": 3.2 * k, "As": 0.7})
+    _EXTRA.update(title=title, red=red, end=end, thought=thought)
     s["yellow"] = flower
     return s
 
@@ -46,6 +52,8 @@ def text_rgba(text, st):
         return _orig_text(text[3:], _EXTRA["title"])
     if text.startswith("[E]"):
         return _orig_text(text[3:], _EXTRA["end"])
+    if text.startswith("[S]"):
+        return _orig_text(text[3:], _EXTRA["thought"])
     if text.startswith("[R]"):
         # vertical: one character per line; horizontal punctuation would sit off-axis, so it becomes a gap
         col = ["　" if ch in "，,、。；;：:" else ch for ch in text[3:] if ch.strip()]
