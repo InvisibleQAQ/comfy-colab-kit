@@ -9,13 +9,13 @@ description, pick the length, resolution and aspect ratio, and optionally add re
 ## MiniMax H3 video
 
 Open [Studio](http://127.0.0.1:8080/_gate/studio) and choose a project. New projects default to
-**MiniMax H3** through the gate API at native **768P**, including in ComfyUI Studio.
+**MiniMax H3** through the gate API at native **480P**, including in ComfyUI Studio.
 Standalone Studio works while Colab sleeps. It sends no wake requests or GPU heartbeats. Agents can also
 [submit and check tasks through the gate](AGENT_SKILL.md#minimax-h3-video).
 
-Choose 4–15 whole seconds and a native resolution in **清晰度**. Studio defaults to **768P** and also
-supports **2K**. Each resolution has its own rate. Studio saves the selection with the draft and restores
-it on **复用**. Older records use 768P.
+Choose 4–15 whole seconds and a native resolution in **清晰度**. Studio defaults to **480P** and also
+supports **768P** and **2K**. Each resolution has its own rate. Studio saves the selection with the draft
+and restores it on **复用**. API records without a resolution still display their original 768P.
 
 Use the reference tab for images, videos and separate audio files. The frame tab accepts a first frame
 and optional last frame with adaptive aspect. **生成视频** uploads the prompt and selected files and
@@ -88,10 +88,12 @@ going until the interrupt lands, and its history entry is removed after that.
 | 画面描述 | The prompt input of the H3 node (or the `PrimitiveStringMultiline` wired into it) |
 | 模型: 标准 / 闪电 | The template's Lightning switch (the `PrimitiveBoolean` that drives its `ComfySwitchNode`s) |
 | 时长 | The `PrimitiveFloat` (seconds) behind the template's frame-count expression; 24 fps, snapped to 17k+5 frames |
-| 清晰度: 480P / 720P / 768P | `ResolutionSelector.megapixels`: 0.4 / 0.88 / 1.0 (864×480, 1280×736, 1376×768 at 16:9) |
+| 清晰度: 480P (default) / 768P | `ResolutionSelector.megapixels`: 0.4 / 1.0 (864×480 / 1376×768 at 16:9) |
 | 画幅 | `ResolutionSelector.aspect_ratio`, options read from `/object_info` |
 | 复用运动（种子） | Every `RandomNoise.noise_seed`; left empty, a random seed is used and recorded |
 | 参考图精度 | `ref_image_size` (`match` or `max`) on the reference node |
+
+Colab drafts and reused settings that previously selected 720P now use 480P. Existing records keep their original dimensions.
 
 The **生成方式** in the reference section picks the workflow:
 

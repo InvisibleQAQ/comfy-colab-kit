@@ -1,6 +1,6 @@
 ---
 name: comfy-colab-kit
-description: ComfyUI on Colab L4 GPU gate operator. Wake, switch profiles (moss-image, flux-klein, wan-ltx-video, sd-latest, qwen-image, minimax-h3-image, minimax-h3-video), check CU budget, upload reference images, generate images (Txt2Img / Img2Img / ReferenceLatent edit) or videos (MiniMax H3 at native 768P through the gate API by default, Colab workflows on request), and release compute.
+description: ComfyUI on Colab L4 GPU gate operator. Wake, switch profiles (moss-image, flux-klein, wan-ltx-video, sd-latest, qwen-image, minimax-h3-image, minimax-h3-video), check CU budget, upload reference images, generate images (Txt2Img / Img2Img / ReferenceLatent edit) or videos (MiniMax H3 at native 480P through the gate API by default, Colab workflows on request), and release compute.
 ---
 
 # Comfy Colab Kit Operator Skill (`/comfy-colab-kit`)
@@ -37,7 +37,7 @@ Agent 操作网关时，网关地址与凭据按以下优先级解析：
 
 文生视频、首尾帧和参考生成默认通过网关 API 使用 **MiniMax H3**。打开[工作室](http://127.0.0.1:8080/_gate/studio)，复用草稿时核对后端和清晰度。也可按[网关调用说明](../../docs/AGENT_SKILL.md#minimax-h3-video)直接请求网关，每次请求都带上 `X-Kit-Studio: 1`。先用 `GET /_gate/h3-api` 检查是否可用。无需唤醒 GPU、安装 CLI 或读取本机配置文件。
 
-默认原生 **768P**，用户明确要求时才选 2K。每段 4–15 整秒。网关不可用时报告原因，不自动唤醒 GPU 或切换计费渠道。提交按用量计费。每次只提交一段，保存任务 ID，下载并检查后再提交下一段。如果提交结果不明，先查询原任务。没有 ID 时先核对用量。
+默认原生 **480P**，用户明确要求时才选 768P 或 2K。每段 4–15 整秒。网关不可用时报告原因，不自动唤醒 GPU 或切换计费渠道。提交按用量计费。每次只提交一段，保存任务 ID，下载并检查后再提交下一段。如果提交结果不明，先查询原任务。没有 ID 时先核对用量。
 
 ### Colab 工具
 
@@ -149,7 +149,7 @@ ckit profiles --json   # Agent 结构化 JSON
 flowchart TD
     Req[用户生成需求] --> IsVideo{生成图片还是视频?}
     IsVideo -- 视频 --> VideoMode{用户指定 Colab 工作流吗?}
-    VideoMode -- 否 --> H3[MiniMax H3 · 网关 API · 默认原生 768P]
+    VideoMode -- 否 --> H3[MiniMax H3 · 网关 API · 默认原生 480P]
     VideoMode -- 指定 Colab 上的 MiniMax H3 --> ColabH3[每次唤醒前征得同意后使用 Colab 工作流]
     VideoMode -- 指定 Wan --> WakeWan[征得同意后唤醒或切换到 wan-ltx-video]
     WakeWan --> HasStartImg{是否提供首帧参考图?}

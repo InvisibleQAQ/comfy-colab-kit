@@ -69,7 +69,7 @@ description: "复刻和学习抖音「书呆与怪胎」(12 条作品 10 万粉,
 - 做法 A 的成品只做练习和对比, 不发布, 不转发原片.
 - 做法 B 学结构不学情节, 不用他的角色造型, 名字, 台词和账号名.
 - 真实产品, 游戏界面, logo 可以照原样做; 真人只做神似.
-- 复刻和原创都默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 768P。仅在用户要求时使用 2K、Colab 或 AutoDL。每次唤醒 Colab 和使用 AutoDL 前均先征得同意。
+- 复刻和原创都默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 480P。仅在用户要求时使用 768P、2K、Colab 或 AutoDL。每次唤醒 Colab 和使用 AutoDL 前均先征得同意。
 - 拼接只用本机 GPU (Mac 用 VideoToolbox; 叠字和裁切可以在 CPU).
 - `.env` 的值只读不打印, 不提交.
 

@@ -12,7 +12,7 @@ description: 学大圆镜科普的讲法做原创 AI 科普视频。用户要复
 - **问怎么拍、要选题或诊断旧稿**。用[案例索引](references/examples.md)选一组对照。给出一个具体的镜头改法及其理由。审稿按时间码列出误读、修改前后和复查办法。只问方法就不启动制作。
 - **从想法到分镜**。按[编导手册](references/writing.md)填[制作方案](templates/plan.md)的相关部分。需要成品示范时看[车轮样片脚本](references/wheel.md)。
 - **普通话主旁白**。用户已选 Azure Speech 云健 `zh-CN-YunjianNeural`。默认不加风格标签，语速、音高均保持原值。角色对白和访谈单独安排。调整节奏或核对选声依据时看[听觉剪辑](references/visuals.md#4-听觉剪辑)。
-- **画面、声音、封面或实际制作**。读[视听设计](references/visuals.md)。生成、拼接、验收、交接另读[制作流程](references/production.md)。默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 768P。只有用户指定 Colab 时才使用工作流，每次唤醒前单独征得同意。
+- **画面、声音、封面或实际制作**。读[视听设计](references/visuals.md)。生成、拼接、验收、交接另读[制作流程](references/production.md)。默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 480P。只有用户指定 Colab 时才使用工作流，每次唤醒前单独征得同意。
 - 主页研究交给 [douyin-account-breakdown](../douyin-account-breakdown/SKILL.md)，逐段照原片做交给 [h3-video-remake](../h3-video-remake/SKILL.md)，单独写查提示词交给 [h3-prompt](../h3-prompt/SKILL.md)。只做发布审核用用户级 `yuwen-publish-precheck`。
 
 ## 一条片子的交付顺序

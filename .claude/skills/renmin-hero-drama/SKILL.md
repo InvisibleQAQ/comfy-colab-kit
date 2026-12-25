@@ -41,7 +41,7 @@ description: 照抖音「人民的超级英雄」爆款（万磁侠 27.7 万赞�
 | 3 文稿 | 逐镜头表：时间、段、幕、画面、花字、台词、标记 | 0–1 s 开口；台词 ≥80 字/分钟；方言村民对外国腔主角；谐音梗靠字幕落地；数字写读法；每段 ≤15 s | `scripts/story_check.py` 0 WARN |
 | 4 人物和首帧 | 每人一张参考图（非人形主角要三视图）+ 每段首帧 | GPT-image 画；反复出现的人物全片共用一张图 | 逐张看过，外形照原作 |
 | 5 提示词 | 每段 ref2va 提示词 + `config.json` + `lines.txt` | 按 `h3-prompt` 写；非人形主角不写需要手的动作（按、推、抱、爬）；道具每次写状态 | lint 0 ERROR |
-| 6 生成 | 每段输出 | 默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 768P，逐段保存任务 ID | 下载到本地 |
+| 6 生成 | 每段输出 | 默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 MiniMax H3 生成原生 480P，逐段保存任务 ID | 下载到本地 |
 | 7 逐段检查 | qc 听写 + 联系表 | `ai-biopic-drama/scripts/qc_seg.py`；`scripts/burn_scan.py` 查 H3 自己烧的字幕；查外形、道具 | 台词全、无烧字、无长手 |
 | 8 包装拼接 | `subs.json`、片尾卡、`film.json`、成片 | `scripts/assemble_viral.py` 叠花字（左上场景字、`[T]` 标题、`[R]` 红色竖排安全提示、`[E]` 片尾卡）和白字台词 | 原生尺寸，−14 LUFS，抽帧核对 |
 | 9 配乐 | 发布说明 | 抖音曲库加《八千里路明月照（氛围版）》，不烧进成片 | 用户知道怎么加 |
@@ -53,7 +53,7 @@ description: 照抖音「人民的超级英雄」爆款（万磁侠 27.7 万赞�
 - 情节学结构，不照搬任何一条爆款的情节和台词。
 - 外形照原作造型。真人演的角色只做到神似，不用演员的脸；公司、logo、产品可以一模一样。
 - 不烧 AI 标识（几条爆款烧了 AI 声明条，我们不照搬），发布时在平台上声明。
-- 每段下载验收后再提交下一段。仅在用户要求时使用 2K、Colab 或 AutoDL。每次唤醒 Colab 和使用 AutoDL 前均先征得同意。
+- 每段下载验收后再提交下一段。仅在用户要求时使用 768P、2K、Colab 或 AutoDL。每次唤醒 Colab 和使用 AutoDL 前均先征得同意。
 - 拼接只用本机 GPU（Mac 用 VideoToolbox，Windows 用 CUDA；Mac 上叠字和裁切、抹字可以在 CPU）。
 - 提示词按 `h3-prompt` 写；Colab 开机、Studio、隧道见 `h3-video-remake` 和 `docs/STUDIO.md`。
 - `.env` 的值（`AUTODL_TOKEN`、`GEMINI_*` 等）只读不打印、不提交。

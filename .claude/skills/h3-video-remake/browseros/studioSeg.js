@@ -4,7 +4,7 @@ async (browser, page, seg, opts) => {
   //   'C:\\...\\outputs\\<project>\\' on Windows (a backslash in base selects Windows separators),
   //   port: 18998 (cors_serve.py serving <base>), submit: true}
   // config.json (paths relative to <base>, forward slashes):
-  //   {dur, speed: 'standard'|'turbo', res: '720', aspect: '16:9 (Widescreen)', images: [rel], audios: [rel],
+  //   {dur, speed: 'standard'|'turbo', res: '480', aspect: '16:9 (Widescreen)', images: [rel], audios: [rel],
   //    anchors: [[seconds, rel]], prompt: rel}
   // Needs the saved helper studioUpload on host 127.0.0.1. No real clicks anywhere.
   // Generalized from kitSeg (Miyazaki remake, 2026-11-22) plus the project-picker guard from setFrames.
@@ -19,6 +19,9 @@ async (browser, page, seg, opts) => {
   if (!colab) return { ok: false, err: 'studioSeg requires the Colab workflow. Use Studio or the gate API for MiniMax H3.' };
   const cfg = (await p.evaluateInPage(async (u) => (await fetch(u, { cache: 'no-store' })).json(), 'http://127.0.0.1:' + port + '/' + seg + '/config.json')).value;
   cfg.images = cfg.images || []; cfg.audios = cfg.audios || []; cfg.anchors = cfg.anchors || [];
+  cfg.res = String(cfg.res || '480').replace(/p$/i, '');
+  if (cfg.res === '720') cfg.res = '480';
+  if (!['480', '768'].includes(cfg.res)) return { ok: false, err: 'Colab resolution must be 480P or 768P' };
   const s = await p.readHelper('studioUpload');
   const studioUpload = eval('(' + s.match(/\x60{3}js\n([\s\S]*?)\n\x60{3}/)[1] + ')');
   const win = (rel) => base + (sep === '\\' ? rel.replace(/\//g, '\\') : rel);
@@ -35,7 +38,7 @@ async (browser, page, seg, opts) => {
     const set = (sel, v, ev) => { const e = q(sel); e.value = v; e.dispatchEvent(new Event(ev, { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
     set('#ks-speed', cfg.speed || 'standard', 'change'); await sleep(100);
     set('#ks-dur', String(Math.min(15, cfg.dur)), 'input'); await sleep(100);
-    set('#ks-res', cfg.res || '720', 'change'); await sleep(100);
+    set('#ks-res', cfg.res, 'change'); await sleep(100);
     set('#ks-aspect', cfg.aspect || '16:9 (Widescreen)', 'change'); await sleep(150);
   }, cfg);
   const out = {};
@@ -54,7 +57,7 @@ async (browser, page, seg, opts) => {
       imgs: f.images.map(i => i.name), auds: f.audios.map(x => x.name), anchors: f.anchors.map(x => x.time + ':' + x.name), missing: window.kitStudio.state.missing };
   }, [cfg, port])).value;
   const want = { imgs: cfg.images.map(x => x.split('/').pop()), auds: cfg.audios.map(x => x.split('/').pop()), anchors: cfg.anchors.map(a => a[0] + ':' + a[1].split('/').pop()) };
-  const ok = st.backend === 'colab' && JSON.stringify(st.imgs) === JSON.stringify(want.imgs) && JSON.stringify(st.auds) === JSON.stringify(want.auds)
+  const ok = st.backend === 'colab' && st.res === cfg.res && JSON.stringify(st.imgs) === JSON.stringify(want.imgs) && JSON.stringify(st.auds) === JSON.stringify(want.auds)
     && JSON.stringify(st.anchors) === JSON.stringify(want.anchors) && st.plen === st.flen && !st.missing;
   if (!ok || opts.submit === false) return { ok, out, st, want };
   const before = (await p.evaluateInPage(async () => { const j = await (await fetch('/queue')).json(); return [...j.queue_running, ...j.queue_pending].map(x => x[1]); })).value;
@@ -68,6 +71,7 @@ async (browser, page, seg, opts) => {
       const val = (v) => Array.isArray(v) ? P[v[0]] : null;
       for (const n of Object.values(P)) { const i2 = n.inputs || {};
         if (n.class_type === 'UNETLoader') o.unet.push(i2.unet_name);
+        if (n.class_type === 'ResolutionSelector') o.megapixels = i2.megapixels;
         if (n.class_type === 'MiniMaxH3AddGuide') { const m = val(i2.frame_idx); const pf = m && val(m.inputs['values.a']); o.guides.push(pf ? pf.inputs.value : '?'); }
         if (n.class_type === 'PrimitiveBoolean' && /Lightning/.test((n._meta || {}).title)) o.light = i2.value;
         if (n.class_type === 'MiniMaxH3ReferenceToVideo') { o.imgs = Object.keys(i2).filter(x => /ref_images/.test(x)).length; o.auds = Object.keys(i2).filter(x => /ref_audios/.test(x)).length; const m = val(i2.length); const pf = m && val(m.inputs['values.a']); o.len = pf ? pf.inputs.value : '?'; }
@@ -75,7 +79,8 @@ async (browser, page, seg, opts) => {
       return o;
     }, before)).value;
     if (q) {
-      const qok = q.unet.some(u => /ref2va/.test(u)) && q.imgs === cfg.images.length && q.auds === cfg.audios.length
+      const qok = Number(q.megapixels) === (cfg.res === '768' ? 1.0 : 0.4)
+        && q.unet.some(u => /ref2va/.test(u)) && q.imgs === cfg.images.length && q.auds === cfg.audios.length
         && JSON.stringify(q.guides.map(Number)) === JSON.stringify(cfg.anchors.map(a => Number(a[0]))) && q.light === (cfg.speed === 'turbo') && q.plen === st.flen;
       return { ok: true, queued: q, queueOk: qok };
     }

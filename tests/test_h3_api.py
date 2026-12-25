@@ -121,19 +121,22 @@ async def test_studio_can_default_to_colab(tmp_path):
 
 def test_adaptive_frames():
     data = {**BODY, "assets": [FIRST, LAST], "ratio": "adaptive"}
-    assert h3_api.video_payload(data) == {**data, "model": "MiniMax-H3", "resolution": "768P"}
+    assert h3_api.video_payload(data) == {**data, "model": "MiniMax-H3", "resolution": "480P"}
 
 
-@pytest.mark.parametrize("resolution", ["768P", "2K"])
+@pytest.mark.parametrize("resolution", [None, "480P", "768P", "2K"])
 async def test_round_trip(tmp_path, monkeypatch, resolution):
     calls = []
+    data = {**BODY, "assets": [IMAGE, VIDEO]}
+    if resolution is not None:
+        data["resolution"] = resolution
 
     async def provider(req):
         assert req.headers["Authorization"] == "Bearer test-only"
         assert "Cookie" not in req.headers
         calls.append((req.method, req.path))
         if req.path == "/videos":
-            assert await req.json() == {**BODY, "assets": [IMAGE, VIDEO], "model": "MiniMax-H3", "resolution": resolution}
+            assert await req.json() == {**data, "model": "MiniMax-H3", "resolution": resolution or "480P"}
             return web.json_response({"id": TASK, "status": "submitted", "private": "test-only"}, status=202)
         if req.path.endswith("/cancel"):
             return web.json_response({"id": TASK, "status": "cancelled"})
@@ -145,7 +148,7 @@ async def test_round_trip(tmp_path, monkeypatch, resolution):
     fake.router.add_route("*", "/{path:.*}", provider)
     async with TestServer(fake) as server, gate(tmp_path) as c:
         monkeypatch.setattr(h3_api, "_endpoint", lambda settings: str(server.make_url("/videos")))
-        r = await c.post(VIDEOS, headers=HEADERS, json={**BODY, "resolution": resolution, "assets": [IMAGE, VIDEO]})
+        r = await c.post(VIDEOS, headers=HEADERS, json=data)
         assert r.status == 202 and "test-only" not in await r.text()
         assert (await r.json())["id"] == TASK
         target = VIDEOS + "/" + TASK

@@ -1,6 +1,6 @@
 ---
 name: h3-video-remake
-description: 把一条参考短视频（抖音等）按剧情切成不超过 15 秒的段，默认通过网关 API 用 MiniMax H3 生成原生 768P 视频，逐段复刻画面、人物、对白音色和音效，再补回标题和字幕。用户说「复刻这个视频」「照着这条视频做一条」「按段复刻」「下载这个视频然后复刻」时使用。涵盖 BrowserOS neo 下载、Gemini 看视频、Qwen omni 听音频、用户确认说话人、固定画面锚点、音色参考、结构化提示词、驱动 Studio 页面生成、验收和 A/B 对比。
+description: 把一条参考短视频（抖音等）按剧情切成不超过 15 秒的段，默认通过网关 API 用 MiniMax H3 生成原生 480P 视频，逐段复刻画面、人物、对白音色和音效，再补回标题和字幕。用户说「复刻这个视频」「照着这条视频做一条」「按段复刻」「下载这个视频然后复刻」时使用。涵盖 BrowserOS neo 下载、Gemini 看视频、Qwen omni 听音频、用户确认说话人、固定画面锚点、音色参考、结构化提示词、驱动 Studio 页面生成、验收和 A/B 对比。
 ---
 
 # H3 视频分段复刻
@@ -17,7 +17,7 @@ description: 把一条参考短视频（抖音等）按剧情切成不超过 15 
 
 ## 前置条件
 
-- 默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 **MiniMax H3** 生成视频，原生 **768P**。带 `X-Kit-Studio: 1` 请求 `GET /_gate/h3-api`，确认 `enabled`。无需唤醒 GPU、选择 Profile 或开隧道。
+- 默认通过[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)用 **MiniMax H3** 生成视频，原生 **480P**。带 `X-Kit-Studio: 1` 请求 `GET /_gate/h3-api`，确认 `enabled`。无需唤醒 GPU、选择 Profile 或开隧道。
 - 仓库根目录的 `.env` 配好以下变量。只引用变量名，不打印、不提交变量值：
   - 看视频：`GEMINI_BASE_URL`、`GEMINI_API_KEY`、`GEMINI_MODEL`、`GEMINI_PROTOCOL`
   - 听音频：`BAI_LIAN_BASE_URL`、`BAI_LIAN_API_KEY`、`BAI_LIAN_MODEL`（需要能接收 `input_audio` 的 omni 模型）
@@ -136,13 +136,13 @@ outputs/<视频ID>/
 
 #### 默认用 MiniMax H3 生成视频
 
-1. 在[工作室](http://127.0.0.1:8080/_gate/studio)为本片选择或新建项目。在「创作」核对 `backend=api` 和 `cloudRes=768P`，尤其是复用旧草稿时。用户指定 2K 时才改用 2K。段长向上取整到 4–15 秒，过短的镜头在拼接时裁去多余时长。
+1. 在[工作室](http://127.0.0.1:8080/_gate/studio)为本片选择或新建项目。在「创作」核对 `backend=api` 和 `cloudRes=480P`，尤其是复用旧草稿时。仅在用户指定时改成 768P 或 2K。段长向上取整到 4–15 秒，过短的镜头在拼接时裁去多余时长。
 2. 用 `studioUpload` 按提示词顺序上传素材。参考模式最多 9 张图、3 段视频、3 段独立音频，声音需配图或视频。需要首帧或首尾帧时单独用「首帧和尾帧」，画幅自适应，不能同时提交其他参考。网关 API 不支持时间锚点、种子、步数或闪电开关。
 3. 核对素材、提示词、画幅和时长后只提交这一段，保存任务 ID。在生成记录中等待并下载原始 MP4，转第 8 步。程序调用按[网关接口说明](../../../docs/AGENT_SKILL.md#minimax-h3-video)提交、查进度和下载。每段验收后才交下一段。
 
 #### 仅当用户指定 Colab 时执行以下步骤
 
-每次唤醒先征得同意。使用 `minimax-h3-video-full`，标准 20 步，关闭闪电，720P（明确要求时改 768P）。参考模式加入时间锚点后，Studio 自动使用「参考 + 固定画面」。
+每次唤醒先征得同意。使用 `minimax-h3-video-full`，标准 20 步，关闭闪电，默认 480P（明确要求时改 768P）。参考模式加入时间锚点后，Studio 自动使用「参考 + 固定画面」。
 
 开机后的顺序（用户同意计费以后）：
 
@@ -195,7 +195,7 @@ bash .claude/skills/h3-video-remake/scripts/wait_ready_fetch.sh h3-r2v   # 第�
    1. 以 `prompts/overlay_example.ass` 为模板写本段的 ASS。
    2. 运行 `python T speech segN/remake_vK.mp4`，按复刻版的实际说话时间重排字幕。字幕出现的时机参考原片：验证时最后一句字幕在原片里比说话早约 0.3 秒上屏。
    3. 运行 `python T burn segN/remake_vK.mp4 segN/overlay_vK.ass segN/remake_vK_sub.mp4`。
-   4. 保留原生 768P 或用户指定的 2K，不放大。仅对 Colab 720P 做标准画幅裁切，见 `ai-biopic-drama` 技能 `references/production.md` 第 8 步。
+   4. 保留原生 480P 或用户指定的 768P、2K，不放大。Colab 默认 480P，保留原始尺寸，不裁边。字幕尺寸见 `ai-biopic-drama` 技能 `references/production.md` 第 8 步。
 6. 运行 `python T ab <原片段.mp4> segN/remake_vK_sub.mp4 segN/compare_ab_vK.mp4`，交给用户试看试听。
 
 用户反馈不满意时，每次重跑只改一个变量（参考音频、提示词或参考帧）。

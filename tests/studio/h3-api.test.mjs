@@ -7,12 +7,13 @@ const draft = (fields) => ({ prompt: "street", duration: "5", aspect: "16:9 (Wid
 const item = (name) => ({ name, file: { size: 512 } });
 const read = async (it) => it.name;
 
-test("new and legacy drafts use MiniMax H3 at 768P in both Studio entry points", async () => {
+test("new and legacy drafts default to MiniMax H3 at 480P in both Studio entry points", async () => {
+  assert.deepEqual(H3.RESOLUTIONS.map(([key]) => key), ["480P", "768P", "2K"]);
   for (const standalone of [true, false]) {
-    for (const saved of [{}, { res: "480" }, { res: "720", cloudRes: "768" }]) {
+    for (const saved of [{}, { res: "480" }, { res: "720" }, { cloudRes: "720P" }]) {
       const settings = H3.draftSettings(saved, standalone);
-      assert.deepEqual(settings, { backend: "api", cloudRes: "768P" });
-      assert.equal((await H3.payload(draft({ ...saved, ...settings }))).resolution, "768P");
+      assert.deepEqual(settings, { backend: "api", cloudRes: "480P" });
+      assert.equal((await H3.payload(draft({ ...saved, ...settings }))).resolution, "480P");
     }
   }
 });
@@ -27,7 +28,7 @@ test("embedded Studio honors the operator default and saved project choices", ()
 
 test("text-only sends no ComfyUI inputs", async () => {
   assert.deepEqual(await H3.payload(draft({ seed: 1, speed: "turbo", res: "480" })), {
-    prompt: "street", duration: 5, ratio: "16:9", resolution: "768P",
+    prompt: "street", duration: 5, ratio: "16:9", resolution: "480P",
   });
   assert.equal(H3.isCloud({ meta: { mode: "t2v" } }), false);
   assert.equal(H3.isCloud({ meta: { backend: "api" } }), true);
@@ -49,11 +50,15 @@ test("earlier records migrate the video key and keep the original task ID", () =
 });
 
 test("native resolution is independent of Colab and survives frames and reuse", async () => {
-  const f = draft({ cloudRes: "2K", res: "720", aspect: "9:16 (Portrait Widescreen)" });
-  assert.equal((await H3.payload(f)).resolution, "2K");
-  assert.equal((await H3.payload({ ...f, refMethod: "frames", firstFrame: item("a.png") }, read)).resolution, "2K");
-  assert.equal(H3.savedResolution("2K"), "2K");
-  for (const old of [undefined, "768", "768P"]) assert.equal(H3.savedResolution(old), "768P");
+  for (const cloudRes of ["480P", "768P", "2K"]) {
+    const f = draft({ cloudRes, res: "480", aspect: "9:16 (Portrait Widescreen)" });
+    assert.equal(H3.draftSettings(f, true).cloudRes, cloudRes);
+    assert.equal((await H3.payload(f)).resolution, cloudRes);
+    assert.equal((await H3.payload({ ...f, refMethod: "frames", firstFrame: item("a.png") }, read)).resolution, cloudRes);
+    assert.equal(H3.recordedResolution(cloudRes), cloudRes);
+  }
+  assert.equal(H3.savedResolution("768"), "768P");
+  assert.equal(H3.recordedResolution(undefined), "768P");
   await assert.rejects(H3.payload(draft({ cloudRes: "1080P" })));
 });
 

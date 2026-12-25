@@ -79,10 +79,10 @@ python .claude/skills/ai-biopic-drama/scripts/drama_check.py <文稿.md> --subje
 
 **交出：每段的提示词（lint 0 ERROR / 0 WARN）和 `config.json`，逐段生成、逐段检查。**
 
-- 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 **MiniMax H3** 生成原生 **768P**。每次提交 4–15 整秒，用户指定 2K 时才改清晰度。保存任务 ID，提交结果不明时先[查原任务](../../../../docs/AGENT_SKILL.md#minimax-h3-video)，无 ID 先核对用量。
+- 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 **MiniMax H3** 生成原生 **480P**。每次提交 4–15 整秒，用户指定 768P 或 2K 时才改清晰度。保存任务 ID，提交结果不明时先[查原任务](../../../../docs/AGENT_SKILL.md#minimax-h3-video)，无 ID 先核对用量。
 - 用 GPT-image 按人物参考图画出各镜头的首帧。多镜头或需要音色时用参考模式，按顺序上传画面和独立音频，提示词写清切点。单镜头可用首尾帧模式，不能混用其他参考。网关 API 无时间锚点、步数或闪电开关。
 - 仅在用户指定 Colab 时，每次唤醒前先问用户。选 `minimax-h3-video-full` 和「Colab · 工作流」，使用 bf16，标准 20 步，关闭闪电，核对队列。此时可用「参考 + 固定画面」给各镜头加时间锚点（原片帧实测，自己画的图未测）。
-  - Colab 工作流用 720P，用户要求时选 768P。标准 20 步（实测：10.067 s 段 671 s；新开机后第一段 12.033 s 用了 1236 s，含 ref2va 首次加载）。不用闪电（前作实测：ref2va 的闪电会把台词提前 2 s、配错音色、在多人镜头里多复制一个人；「闪电能去背景杂音」本仓库未测，复刻的标准版台词空隙底噪 -50 到 -86 dB，没有杂音问题）。
+  - Colab 工作流默认 480P，用户要求时选 768P。标准 20 步（旧版 720P 实测：10.067 s 段 671 s；新开机后第一段 12.033 s 用了 1236 s，含 ref2va 首次加载）。不用闪电（前作实测：ref2va 的闪电会把台词提前 2 s、配错音色、在多人镜头里多复制一个人；「闪电能去背景杂音」本仓库未测，复刻的标准版台词空隙底噪 -50 到 -86 dB，没有杂音问题）。
 - **一段一段来**：提交一段，等它出来、检查完，再交下一段（用户的规则）。仅 Colab 用到的开机、隧道、填表和等待下载脚本在 `h3-video-remake` 的 `scripts/` 和 `browseros/`。
 - **逐段检查**：`python .claude/skills/ai-biopic-drama/scripts/qc_seg.py segNN segNN/<输出>.mp4`。它读 `segNN/config.json` 和 `segNN/lines.txt`，打印时长、说话区间、Qwen omni 听到的每句台词（起止、说话人、音色）和有没有多余人声，并出一张 0.5 s 一格的联系表。联系表自己看；两个说话人可能混的，用 `scripts/f0.py segNN/<输出>.mp4 a-b c-d …` 量每句的基频（实测：2026-11-24 在 PBZ v3 seg05 上跑过，三句台词全部听对）。
 - **提示词**：按 `h3-prompt` 写。复刻时验证过的几条见 `remake-lessons.md` 的「提示词」。
@@ -105,14 +105,14 @@ python .claude/skills/ai-biopic-drama/scripts/drama_check.py <文稿.md> --subje
 
 ## 8. 字幕包装
 
-**交出带黄字旁白和白字台词的成片。** 保留网关返回的原生 768P 或用户指定的 2K，不放大。横屏拼接脚本默认沿用第一段的实际尺寸。仅 Colab 720P 的 1280×736 输入上下各裁 8 行，输出 1280×720。
+**交出带黄字旁白和白字台词的成片。** 保留网关返回的原生 480P 或用户指定的 768P、2K，不放大。横屏拼接脚本默认沿用第一段的实际尺寸。Colab 默认 480P，横屏 16:9 保留 864×480，不裁边。
 
-原片的样式（实测：复刻时在 1080p 原片上逐帧量的，这里按 2/3 换算成 720p，括号里是 1080p 原值）：
+下表按脚本的宽度比例 864 / 1920 换算字幕样式，括号里是 1080p 原片的逐帧实测值。其他尺寸按实际宽度换算。
 
-| 层 | 字体（本机最接近的） | 字号（720p） | 颜色 | 位置（720p） | 时间 |
+| 层 | 字体（本机最接近的） | 字号（480P） | 颜色 | 位置（480P） | 时间 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 旁白 | 思源宋体 Heavy（`Source Han Serif SC Heavy`） | 约 52 px（78） | 填充约 (252,243,138)，深色描边 + 阴影 | 左对齐，约 x 73–593、y 447–550（x 110–890、y 670–825），两行 | 淡入约 0.5 s、淡出约 0.38 s |
-| 台词 | Noto Sans SC Bold（原片是标题黑类字体，本机没有） | 约 41 px（62） | 白色，深色阴影 | 居中，约 y 600–647（y 900–970），一行 | 比开口早 0.05–0.12 s 上屏 |
+| 旁白 | 思源宋体 Heavy（`Source Han Serif SC Heavy`） | 约 35 px（78） | 填充约 (252,243,138)，深色描边 + 阴影 | 左对齐，约 x 50–400、y 302–371（x 110–890、y 670–825），两行 | 淡入约 0.5 s、淡出约 0.38 s |
+| 台词 | Noto Sans SC Bold（原片是标题黑类字体，本机没有） | 约 28 px（62） | 白色，深色阴影 | 居中，约 y 405–437（y 900–970），一行 | 比开口早 0.05–0.12 s 上屏 |
 
 - **整片用 `scripts/assemble_film.py`**：
 
@@ -123,31 +123,29 @@ python .claude/skills/ai-biopic-drama/scripts/drama_check.py <文稿.md> --subje
   `film.json` 按顺序列出每段用哪个输出、要不要渐黑；字幕从 `segNN/subs.json` 读，没有就用 `config.json` 的 `captions`（黄字）和 `speech.json` 实测的台词时间（白字，比开口早 0.08 s 上屏、晚 0.15 s 下屏、句与句不重叠），格式见 `scripts/film_plan.py` 开头。它对每段做下面这条命令的事，再 `-c copy` 拼起来，音频拼接后整片 -14 LUFS，不加 AI 标识。工作目录里留着 `video.mp4` 和 `audio.wav`，给 `mix_music.py` 铺配乐用（实测：2026-11-24 用 PBZ v3 的 16 段重拼，1280×720、5231 帧、218.000 s、-13.8 LUFS，和交付版逐项一致，字幕和 1080p 版缩小后对得上，86 s 拼完）。
   - 字体：旁白思源宋体 Heavy，台词 Noto Sans SC Bold，都是 SIL OFL 免费字体；新电脑要先装上，或者把字体目录设成 `KIT_FONT_DIR`。旁白字体缺的字（空格、书名号、引号、全角逗号）自动用台词字体补。
   - 脚本只支持横屏，先核对各段尺寸一致。源比目标尺寸小时脚本会报错。
-- 以下手动命令仅示范旧版 Colab 720P 项目的处理。PIL 画 1280×720 的全帧透明 PNG，ffconcat 进一个 `overlay_cuda`，`h264_nvenc` 编码（用户规则）。手动处理单段时用这条命令（实测：2026-11-23 在 PBZ v3 seg01 上跑过，出片 1280×720、帧数和原段一致，四边没有绿边）：
+- **Windows 上的拼接（CUDA）**。以下单段示例使用 864×480 的 480P 源片。用 PIL 按源片尺寸画全帧透明 PNG，ffconcat 送入一次 `overlay_cuda`，再用 `h264_nvenc` 编码。宽高都是 32 的倍数，保留全部像素，无需裁掉补边。
 
   ```bash
   ffmpeg -y -init_hw_device cuda=cu -filter_hw_device cu \
-    -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -c:v h264_cuvid -crop 8x8x0x0 -i segNN.mp4 \
+    -hwaccel cuda -hwaccel_device cu -hwaccel_output_format cuda -c:v h264_cuvid -i segNN.mp4 \
     -f concat -safe 0 -i overlay/list.ffconcat \
     -filter_complex "[0:v]setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,fps=24,scale_cuda=format=yuv420p[m];[1:v]format=yuva420p,hwupload[o];[m][o]overlay_cuda=x=0:y=0:shortest=1[v]" \
     -map "[v]" -an -c:v h264_nvenc -preset p6 -tune hq -rc vbr -cq 17 -b:v 0 -spatial-aq 1 -profile:v high -g 48 -bf 2 \
     -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv \
-    -bsf:v h264_metadata=crop_bottom=16 segNN_sub.mp4
+    segNN_sub.mp4
   ```
 
-  - 裁切放在解码器里：`h264_cuvid -crop 8x8x0x0`（上 x 下 x 左 x 右）。CUDA 画面上用 `crop` 滤镜不报错，但不生效。
-  - `overlay_cuda` 交给 NVENC 的帧高度按 32 对齐，720 行变成 736 行，底下 16 行是绿边。`-bsf:v h264_metadata=crop_bottom=16` 在码流里把它们标成裁掉，不重新处理画面。出片后用 ffprobe 核对 1280×720 和帧数。
-  - 已经做成 1080p 的片子：在 GPU 上缩回 720p，滤镜用 `scale_cuda=1280:720:interp_algo=lanczos:format=yuv420p,setsar=1`，NVENC 用 `-cq 17`，音频 `-c:a copy`。PBZ v3 就是这样补出 720p 版的，帧数一致。
+  - 用 ffprobe 核对输出分辨率和帧数。仅旧版 Colab 1280×736 素材需要在解码器加 `-crop 8x8x0x0`，输出加 `-bsf:v h264_metadata=crop_bottom=16` 去掉 NVENC 对齐产生的底部绿边。PBZ v3 seg01 实测输出 1280×720，帧数与原段一致。
 - **Mac 上的拼接（VideoToolbox）**：`film_kit.py` 在 macOS 上自动走这条路，`KIT_VIDEO_BACKEND=cuda|videotoolbox` 可以强制指定。Homebrew 的 ffmpeg 8.1 只有 VideoToolbox 的解码、`scale_vt` 和 `h264_videotoolbox`，没有 GPU 叠加滤镜（`overlay_videotoolbox` 只是 2024 年的补丁，没合进 FFmpeg），所以 Mac 上裁切（只移指针，不拷贝像素）和叠字幕（透明度混合）在 CPU 上做，用户 2026-12-07 同意了。解码、缩放、编码仍在 GPU 上。手动处理单段时：
 
   ```bash
   ffmpeg -y -hwaccel videotoolbox -i segNN.mp4 -f concat -safe 0 -i overlay/list.ffconcat \
-    -filter_complex "[0:v]setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,crop=1280:720:0:8,fps=24,format=yuv420p,setpts=PTS-STARTPTS[m];[1:v]format=yuva420p[o];[m][o]overlay=x=0:y=0:shortest=1:format=yuv420[v]" \
+    -filter_complex "[0:v]setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,fps=24,format=yuv420p,setpts=PTS-STARTPTS[m];[1:v]format=yuva420p[o];[m][o]overlay=x=0:y=0:shortest=1:format=yuv420[v]" \
     -map "[v]" -an -c:v h264_videotoolbox -q:v 75 -profile:v high -g 48 \
     -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv segNN_sub.mp4
   ```
 
-  - 1080p 源要缩小时：解码加 `-hwaccel_output_format videotoolbox_vld`，链里用 `fps=24,scale_vt=w=1280:h=720,hwdownload,format=nv12,format=yuv420p,setsar=1` 代替 `crop`。
+  - 480P 素材直接叠加同尺寸字幕。仅混合不同尺寸的片段时，先对齐画幅，再用 GPU 将较大的片段缩到首段尺寸。Mac 用 `scale_vt`，Windows 用 `scale_cuda`，具体参数见 `film_kit.py`。
   - VideoToolbox 不按 32 对齐补边，不需要 `h264_metadata` 裁切。
   - `-q:v 75`：在 720p 测试片上和无损编码比 SSIM 0.986（2026-12-07 实测，没和 NVENC `-cq 17` 对比过）。各段参数一致，SPS/PPS 相同，能 `-c copy` 拼接。
   - 实测（2026-12-07，M4）：两段假项目（1280×736 裁切一段、1080p 缩小一段，黄字、白字、渐黑）用 `assemble_film.py` 拼出 1280×720、192 帧、-14.0 LUFS，硬件解码无报错，8 s 的片子 2.6 s 拼完。还没用真实 H3 片段跑过。
@@ -224,7 +222,7 @@ PBZ 定稿简介：
 - [ ] 每一段至少一个可核实的事实或数字，出处写在事实表里。
 - [ ] 每个反复出现的人物只有一张参考图、一种音色；主角不喊，旁边有反差。
 - [ ] 每段 ≤15 s，以真实切点为界；每句台词的说话人在文稿里写明（从头做时不用请用户确认，复刻或照参考改编时才逐段确认）。
-- [ ] 默认用 MiniMax H3 逐段生成原生 768P，保存任务 ID，每段检查台词、说话人、切点、多余的人或字。
+- [ ] 默认用 MiniMax H3 逐段生成原生 480P，保存任务 ID，每段检查台词、说话人、切点、多余的人或字。
 - [ ] 两层字幕照范例样式，按原生尺寸核对成片，不放大。
 - [ ] 标题写主角的弧线，≤30 字；简介每一句都对得上事实表；两张封面上的每个字都放大核对过。
 - [ ] 发布前过 `yuwen-publish-precheck`；发布时在平台勾选 AI 生成声明（画面不加 AI 标识）。

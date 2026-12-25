@@ -194,7 +194,7 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    - Speakers: in remakes and adaptations the user assigns every line (ask, never trust a model's guess); in
      original films the script decides.
 5. **Segments.** At most 15 s each, with boundaries on real cuts.
-6. **Generation.** Default to **MiniMax H3** through the gate API at native **768P**. Use 2K only on request.
+6. **Generation.** Default to **MiniMax H3** through the gate API at native **480P**. Use 768P or 2K only on request.
    Open [Studio](http://127.0.0.1:8080/_gate/studio) via BrowserOS neo, select **MiniMax H3** and use
    `studioUpload` for files. No GPU wake, SSH tunnel or further setup is needed. For programmatic access,
    use the [gate's MiniMax H3 endpoints](docs/AGENT_SKILL.md#minimax-h3-video).
@@ -206,7 +206,7 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    `/_gate/status` says which one you got. Wake `minimax-h3-video-full`,
    open the SSH tunnel and a keep-alive ([docs/STUDIO.md](docs/STUDIO.md#working-through-an-ssh-tunnel)),
    drive the Studio with BrowserOS neo without real clicks (uploads through the saved `studioUpload` helper;
-   never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 720P (768P only
+   never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 480P (768P only
    if asked).
 7. **Per-segment QC.** The `GEMINI_*` model watches the picture; the `BAI_LIAN_*` model (Qwen omni, or Gemini on
    Vertex AI when `BAI_LIAN_PROTOCOL=VERTEX`) hears the lines and speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
@@ -219,9 +219,8 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
      (user decision, 2026-12-07).
 
    Never libx264/libx265 or other CPU filters (`scale`, `ass`, `subtitles`); `-c copy` and audio work are fine.
-   For MiniMax H3, use native 768P by default or native 2K when requested. Keep the source MP4 at the selected
-   resolution. For Colab 720P, crop to
-   1280×720 (720×1280 vertical). Never upscale. Subtitles are PIL-drawn transparent
+   Keep the original MP4 at the selected resolution. Both modes default to 480P. Keep Colab frames uncropped
+   (864×480 for 16:9, 480×864 for 9:16). Never upscale. Subtitles are PIL-drawn transparent
    PNGs fed to one overlay. Music ducks under speech;
    loudness −14 LUFS. Never burn in an AI label (「AI生成」 badge, watermark); the user declares AI on the
    platform.

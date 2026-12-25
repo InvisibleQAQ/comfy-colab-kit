@@ -21,11 +21,6 @@ let app, api;
 const VERSION = 1;
 const MODE_LABEL = { t2v: "文生视频", i2v: "首尾帧", r2v: "参考生成", keyframes: "参考 + 固定画面" };
 const FAMILY = Q.FAMILY;
-const RES = [
-  { key: "480", label: "480P", mp: 0.4, hint: "最快，适合试效果" },
-  { key: "720", label: "720P", mp: 0.88, hint: "约 2 倍耗时" },
-  { key: "768", label: "768P", mp: 1.0, hint: "约 2.5 倍耗时" },
-];
 const ASPECT_ZH = {
   "16:9": "16:9 横屏", "9:16": "9:16 竖屏", "1:1": "1:1 方形", "4:3": "4:3", "3:4": "3:4",
   "21:9": "21:9 宽银幕", "3:2": "3:2 照片", "2:3": "2:3 竖版照片",
@@ -363,7 +358,7 @@ async function upload(item) {
 // in memory, as they always have.
 const PROJECTS = "kit.studio.projects";
 const DRAFT = "kit.studio.draft"; // + "." + project id; the bare key is the one draft of pages before projects
-const FORM_DEFAULTS = { prompt: "", speed: "standard", duration: 5, res: "720", aspect: DEFAULT_ASPECTS[0], refOpen: false,
+const FORM_DEFAULTS = { prompt: "", speed: "standard", duration: 5, aspect: DEFAULT_ASPECTS[0], refOpen: false,
   refMethod: "refs", advOpen: false, seed: "", refImageSize: "match" };
 const MEDIA_KEYS = ["firstFrame", "lastFrame", "images", "videos", "audios", "anchors"];
 const emptyMedia = () => ({ firstFrame: null, lastFrame: null, images: [], videos: [], audios: [], anchors: [] });
@@ -408,7 +403,7 @@ function loadDraft(id) {
   const draft = d && typeof d === "object" ? d : {};
   Object.assign(draft, H3.draftSettings(draft, standalone, state.defaultBackend));
   if (draft.backend === "api" && draft.aspect && !H3.RATIOS.includes(aspectKey(draft.aspect))) delete draft.aspect;
-  const fields = { ...FORM_DEFAULTS, ...draft };
+  const fields = { ...FORM_DEFAULTS, ...draft, res: P.colabResolution(draft.res).key };
   if (fields.backend === "colab" && !state.aspects.includes(fields.aspect)) fields.aspect = state.aspects[0];
   return fields;
 }
@@ -1018,7 +1013,7 @@ async function generate() {
     const isVid = (it) => it.kind === "video";
     const params = {
       mode, prompt: f.prompt, duration: Number(f.duration), aspect: f.aspect,
-      megapixels: (RES.find((r) => r.key === f.res) || RES[0]).mp, seed, turbo: f.speed === "turbo",
+      megapixels: P.colabResolution(f.res).mp, seed, turbo: f.speed === "turbo",
       refImageSize: f.refImageSize,
     };
     if (mode === "i2v") { params.firstFrame = await up(f.firstFrame); params.lastFrame = await up(f.lastFrame); }
@@ -1218,7 +1213,8 @@ async function reuse(job, seedOnly = false) {
     return;
   }
   Object.assign(form, { backend: standalone || H3.isCloud(job) ? "api" : "colab", prompt: m.prompt || "", speed: m.speed || "standard", duration: m.duration || 5,
-    res: H3.isCloud(job) ? form.res : m.res || "480", cloudRes: H3.isCloud(job) ? H3.savedResolution(m.res) : form.cloudRes,
+    res: H3.isCloud(job) ? form.res : P.colabResolution(m.res).key,
+    cloudRes: H3.isCloud(job) ? H3.savedResolution(m.res) : form.cloudRes,
     aspect: m.aspect || form.aspect, refImageSize: m.refImageSize || "match" });
   for (const it of allMedia()) dropItem(it);
   Object.assign(form, { firstFrame: null, lastFrame: null, images: [], videos: [], audios: [], anchors: [] });
@@ -1400,7 +1396,7 @@ function queueRow(r, now) {
   const m = r.meta || {};
   const proj = r.project ? projectName(r.project.id, r.project.name) : "节点图";
   const text = r.studio ? (m.prompt || "（无描述）").replace(/\s+/g, " ").slice(0, 80) : "不是工作室提交的任务";
-  const detail = r.studio ? [MODE_LABEL[m.mode], m.duration ? `${m.duration} 秒` : null, (RES.find((x) => x.key === m.res) || {}).label,
+  const detail = r.studio ? [MODE_LABEL[m.mode], m.duration ? `${m.duration} 秒` : null, m.res && P.recordedResolution(m.res).label,
     m.speed === "turbo" ? "闪电" : "标准"].filter(Boolean).join(" · ") : "";
   const canCancel = !!(r.studio && job);
   const sig = [r.running, r.position, proj, text, canCancel].join("|");
@@ -1660,14 +1656,17 @@ function renderSettingsFields() {
       form.cloudRes = v; writeDraft(); renderCreate();
     });
     wrap.append(field("清晰度", resolution, { for: "ks-res", hint: form.cloudRes === "2K"
-      ? "MiniMax H3 原生 2K，按 2K 计费，直接下载原片。" : "MiniMax H3 原生 768P，直接下载。" }),
+      ? "MiniMax H3 原生 2K，按 2K 计费，直接下载原片。" : `MiniMax H3 原生 ${form.cloudRes}，直接下载。` }),
       field("画幅", aspect, { for: "ks-aspect", class: "ks-span2" }));
     queueMicrotask(paintDur);
     return wrap;
   }
-  const resSel = select("ks-res", RES.map((r) => [r.key, r.label]), form.res, (v) => { form.res = v; saveDraft(); renderCreate(); });
+  const resSel = select("ks-res", P.COLAB_RESOLUTIONS.map((r) => [r.key, r.label]), form.res, (v) => {
+    form.res = P.colabResolution(v).key; saveDraft(); renderCreate();
+  });
   const r = resolutionFor();
-  wrap.append(field("清晰度", resSel, { for: "ks-res", hint: r ? `${r.width}×${r.height} · ${(RES.find((x) => x.key === form.res) || RES[0]).hint}` : "" }));
+  const hint = form.res === "768" ? "约 2.5 倍耗时" : "默认，生成最快";
+  wrap.append(field("清晰度", resSel, { for: "ks-res", hint: r ? `${r.width}×${r.height} · ${hint}` : "" }));
   const aspSel = select("ks-aspect", state.aspects.map((a) => [a, aspectLabel(a)]), form.aspect, (v) => { form.aspect = v; saveDraft(); renderCreate(); });
   wrap.append(field("画幅", aspSel, { for: "ks-aspect", class: "ks-span2",
     hint: resolveMode() === "i2v" ? "建议与首帧图片比例一致（放首帧时会自动选择最接近的比例）" : null }));
@@ -1676,7 +1675,7 @@ function renderSettingsFields() {
 }
 
 function resolutionFor() {
-  return P.resolutionFor(form.aspect, (RES.find((x) => x.key === form.res) || RES[0]).mp);
+  return P.resolutionFor(form.aspect, P.colabResolution(form.res).mp);
 }
 
 function collapse(title, iconName, open, onToggle, body, right) {
@@ -2110,14 +2109,14 @@ function paintBody(el, job, proj) {
   const body = clear($(".ks-job-body", el));
   const m = job.meta || {};
   const [label, cls] = STATUS[job.status] || [job.status, "mute"];
-  const size = P.resolutionFor(m.aspect, (RES.find((r) => r.key === m.res) || RES[0]).mp);
+  const size = P.resolutionFor(m.aspect, P.recordedResolution(m.res).mp);
   body.append(...[
     h("p", { class: "ks-job-prompt", title: m.prompt }, m.prompt || "（无描述）"),
     job.status === "failed" || job.status === "lost" ? h("p", { class: "ks-job-err", title: job.errorDetail || "" }, job.error || "") : null,
     h("div", { class: "ks-job-meta" },
       h("span", { class: `ks-badge ks-b-${cls}` }, label),
       proj ? h("span", { class: "ks-badge ks-b-proj", title: "所属项目" }, proj) : null,
-      H3.isCloud(job) ? h("span", null, ["MiniMax H3", MODE_LABEL[m.mode], H3.savedResolution(m.res), m.ratio === "adaptive" ? "自适应" : m.ratio, m.duration + " 秒"].join(" · ")) :
+      H3.isCloud(job) ? h("span", null, ["MiniMax H3", MODE_LABEL[m.mode], H3.recordedResolution(m.res), m.ratio === "adaptive" ? "自适应" : m.ratio, m.duration + " 秒"].join(" · ")) :
       h("span", null, ["Colab", MODE_LABEL[m.mode], size ? `${size.width}×${size.height}` : null, m.duration ? `${m.duration} 秒` : null,
         m.speed === "turbo" ? "闪电" : "标准"].filter(Boolean).join(" · ")),
       job.endedAt && job.startedAt && job.status === "done" ? h("span", { class: "ks-muted" }, `用时 ${fmtDur((job.endedAt - job.startedAt) / 1000)}`) : null,
@@ -2146,7 +2145,7 @@ function dialog(title, ...content) {
 function showHelp() {
   if (standalone || form.backend === "api") return dialog("使用说明",
     h("ol", { class: "ks-help" },
-      h("li", null, "选择项目，填写画面描述和 4–15 秒的整数时长。MiniMax H3 默认使用 768P，也可选择 2K。两档均保存原始 MP4。"),
+      h("li", null, `选择项目，填写画面描述和 4–15 秒的整数时长。MiniMax H3 默认使用 ${H3.DEFAULT_RESOLUTION}，也可选择 768P 或 2K。各档均保存原始 MP4。`),
       h("li", null, "参考图、视频和独立音频可以搭配。首帧和尾帧使用自适应画幅，单独提交。"),
       h("li", null, "提交后按用量计费。请在「生成记录」查看进度。中途关闭页面后，用同一浏览器再次打开工作室可继续查询。"),
       h("li", null, "视频和素材保存在当前浏览器，重要视频请及时下载。")));

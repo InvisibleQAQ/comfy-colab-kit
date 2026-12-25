@@ -15,8 +15,8 @@
 
 1. 按 [h3-prompt](../../h3-prompt/SKILL.md) 选择模式，写每段提示词。保留 `seg01/prompt_v1.txt`、台词、首尾帧、参考与声音的上传顺序。用其 [h3_prompt_lint.py](../../h3-prompt/scripts/h3_prompt_lint.py) 按真实模式、时长、锚点与输入运行。修复 ERROR，逐一判读 WARN 与角色音频映射。不要把科普文稿检查当作 H3 检查。
 2. BrowserOS neo 打开 Studio，核对项目、模式、画幅、后端与时长，用已保存的 `studioUpload` 上传。分支只走一条，不能在失败后擅自更换计费渠道。
-   - 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 MiniMax H3 生成原生 768P。用户明确要求时才选 2K。每次提交 4–15 整秒，短镜可从较长生成段中剪出。无需唤醒 GPU 或开隧道。保存任务 ID，状态未知先查已有记录，无 ID 先核对用量。
-   - 仅在用户指定 Colab 时，每次 wake 前先问用户。批准后按[网关操作](../../../../docs/AGENT_SKILL.md)唤醒 `minimax-h3-video-full`，检查实际分配，在 Studio 手动选择「Colab · 工作流」。按 [SSH 隧道与保活](../../../../docs/STUDIO.md#working-through-an-ssh-tunnel) 操作，不用真实点击，不刷新或关闭运行中的 ComfyUI 标签。全量 bf16、标准 20 步、Lightning 关、720P，只有明确要求才改 768P。对用户说“用 G4 跑 MiniMax H3 工作流生成”。
+   - 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 MiniMax H3 生成原生 480P。用户明确要求时才选 768P 或 2K。每次提交 4–15 整秒，短镜可从较长生成段中剪出。无需唤醒 GPU 或开隧道。保存任务 ID，状态未知先查已有记录，无 ID 先核对用量。
+   - 仅在用户指定 Colab 时，每次 wake 前先问用户。批准后按[网关操作](../../../../docs/AGENT_SKILL.md)唤醒 `minimax-h3-video-full`，检查实际分配，在 Studio 手动选择「Colab · 工作流」。按 [SSH 隧道与保活](../../../../docs/STUDIO.md#working-through-an-ssh-tunnel) 操作，不用真实点击，不刷新或关闭运行中的 ComfyUI 标签。全量 bf16、标准 20 步、Lightning 关、默认 480P，只有明确要求才改 768P。对用户说“用 G4 跑 MiniMax H3 工作流生成”。
 3. 一次只提交一段。等待 → 下载 → 看听 → 记录 → 再提交下一段。先试最可能讲错机制的一段。状态不明先核实，不因浏览器超时重复扣费。保持已通过版本不动。
 
 ## 每段合格的条件
@@ -33,6 +33,6 @@
 ## 拼接、发布与退出
 
 - 只在本地 GPU 拼接。Windows 用 NVDEC、scale_cuda、overlay_cuda、NVENC，按需使用 libplacebo。Apple Silicon 用 VideoToolbox 解码、scale_vt、h264_videotoolbox，只有裁剪和字幕叠加允许 CPU 滤镜。禁用 CPU 缩放、ass、subtitles、libx264、libx265。音频处理与无损拷贝可用。机器学习推理不在本地跑。
-- 默认保留原生 768P 或用户指定的 2K，不放大。仅 Colab 720P 竖片裁到 720×1280，横片裁到 1280×720。PIL 绘透明 PNG，字幕、章节卡、标注合为一次叠加。音乐遇人声压低，成片测约 −14 LUFS，复听爆音、转场与尾音。原始声画同步、交付尺寸和完整播放都要实际检查。
+- 默认保留原生 480P 或用户指定的 768P、2K，不放大。Colab 默认 480P，竖屏 9:16 保留 480×864，横屏 16:9 保留 864×480，不裁边。PIL 绘透明 PNG，字幕、章节卡、标注合为一次叠加。音乐遇人声压低，成片测约 −14 LUFS，复听爆音、转场与尾音。原始声画同步、交付尺寸和完整播放都要实际检查。
 - 片尾列本片真实来源，不冒用对标账号的机构、活动、署名或模型标签。标题、封面、简介检查见[视听设计](visuals.md)。发布前用 `yuwen-publish-precheck` 检查脚本、简介和封面文字。平台声明 AI，未经用户要求不对外发布。
 - 用过 Colab 收工先停隧道循环，再通过网关停机，用 `colab sessions` 确认释放。中断也要交代占用状态。写 `HANDOFF.md`，列版本、成片、实际核过的片段、失败与返工、未决项、成本状态。用户接受后，再把可复用的新经验写入技能。

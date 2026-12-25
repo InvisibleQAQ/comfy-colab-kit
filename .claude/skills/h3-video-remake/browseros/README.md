@@ -1,6 +1,6 @@
 # Studio 的 BrowserOS 助手
 
-默认打开[工作室](http://127.0.0.1:8080/_gate/studio)，通过网关 API 用 MiniMax H3 生成视频，原生 768P。用 `studioUpload` 上传素材，按 [SKILL.md 第 7 步](../SKILL.md#7-在-studio-里生成)核对并提交，保存任务 ID。程序调用见[网关接口](../../../../docs/AGENT_SKILL.md#minimax-h3-video)。
+默认打开[工作室](http://127.0.0.1:8080/_gate/studio)，通过网关 API 用 MiniMax H3 生成视频，原生 480P。用 `studioUpload` 上传素材，按 [SKILL.md 第 7 步](../SKILL.md#7-在-studio-里生成)核对并提交，保存任务 ID。程序调用见[网关接口](../../../../docs/AGENT_SKILL.md#minimax-h3-video)。
 
 BrowserOS neo 把助手存在浏览器自己的配置里，不在仓库里，换电脑或换浏览器配置后就没有了。这里存的是源码，host 都是 `127.0.0.1`。
 
@@ -32,10 +32,10 @@ return names;
    cd outputs/<项目> && python ../../.claude/skills/h3-video-remake/scripts/cors_serve.py 18998
    ```
 
-2. 每段写一个 `segNN/config.json`，路径都相对项目目录、用正斜杠：
+2. 每段写一个 `segNN/config.json`，路径都相对项目目录、用正斜杠。省略 `res` 或沿用旧值 `720` 时，助手都会选择 480P。用户指定 768P 时填 `"768"`。
 
    ```json
-   {"dur": 12.6, "speed": "standard", "res": "720", "aspect": "16:9 (Widescreen)",
+   {"dur": 12.6, "speed": "standard", "res": "480", "aspect": "16:9 (Widescreen)",
     "images": ["refs/char_a.png"], "audios": ["refs/voice_a.wav"],
     "anchors": [[0, "seg01/refs/anchor_00.000.png"], [2.85, "seg01/refs/anchor_02.850.png"]],
     "prompt": "seg01/prompt_v1.txt"}
@@ -50,6 +50,6 @@ return names;
    // Windows 上 base 写成 'C:\\...\\outputs\\<项目>\\'，带反斜杠就按 Windows 路径拼
    ```
 
-   返回 `ok: false` 时表单和配置对不上，不会提交；`queueOk: false` 时排队的 prompt 不对（模型不是 ref2va、参考数量、锚点秒数、闪电开关或提示词长度），立刻 `/interrupt`。先传 `submit: false` 只填表、不提交，看一遍再交。
+   返回 `ok: false` 时表单和配置对不上，不会提交；`queueOk: false` 时排队的 prompt 不对（清晰度、模型、参考数量、锚点秒数、闪电开关或提示词长度），立刻 `/interrupt`。先传 `submit: false` 只填表、不提交，看一遍再交。
 
 `studioSeg` 是复刻宫崎英高短片时的 `kitSeg`（2026-11-22 用过）改的：项目目录改成必填参数，加了 `setFrames` 里进入项目的那段判断（2026-11-20 验证过）。改过以后还没在 G4 上跑过。

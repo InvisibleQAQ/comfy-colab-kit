@@ -1,8 +1,8 @@
-"""Assemble the film on the GPU at the first clip's native size, cropping padded Colab 720P.
+"""Assemble the film on the GPU at the first clip's native size.
 
 usage: python assemble_film.py <project>/film.json <out.mp4> [--size WIDTHxHEIGHT] [--work DIR]
 
-Per segment, one GPU pass (film_kit.encode_segment): crop (H3 720P is 1280x736 -> 1280x720) -> fps 24 -> overlay of
+Per segment, one GPU pass (film_kit.encode_segment): crop legacy padding if present -> fps 24 -> overlay of
 PIL-drawn caption PNGs (yellow narration with fades, white dialogue, optional fade to black via "fade_out") -> GPU
 encode. On Windows that is NVDEC (crop in the decoder) -> overlay_cuda -> h264_nvenc; on macOS VideoToolbox decode
 -> crop and overlay on the CPU -> h264_videotoolbox. Parts are joined with -c copy. Audio: the H3 tracks joined (10 ms edge fades), loudnorm

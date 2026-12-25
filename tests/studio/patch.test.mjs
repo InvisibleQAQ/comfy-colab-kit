@@ -62,12 +62,24 @@ const keyframes = () => {
   p[126].inputs.conditioning = ["162", 0];
   return p;
 };
-const base = { prompt: "a cat yawns", duration: 8, aspect: "9:16 (Portrait Widescreen)", megapixels: 0.88, seed: 42, turbo: true };
+const base = { prompt: "a cat yawns", duration: 8, aspect: "9:16 (Portrait Widescreen)", megapixels: P.colabResolution().mp, seed: 42, turbo: true };
+
+test("Colab defaults to 480P and only uses the retired 720P preset for history", () => {
+  assert.deepEqual(P.COLAB_RESOLUTIONS.map((r) => r.key), ["480", "768"]);
+  for (const saved of [undefined, "480", "720", "720P"]) {
+    const preset = P.colabResolution(saved);
+    assert.equal(preset.key, "480");
+    assert.deepEqual(P.resolutionFor("16:9", preset.mp), { width: 864, height: 480 });
+    assert.deepEqual(P.resolutionFor("9:16", preset.mp), { width: 480, height: 864 });
+  }
+  assert.equal(P.colabResolution("768").mp, 1);
+  assert.equal(P.recordedResolution("720").label, "720P");
+  assert.deepEqual(P.resolutionFor("16:9", P.recordedResolution("720").mp), { width: 1280, height: 736 });
+});
 
 test("resolution and frame math match ComfyUI", () => {
   assert.deepEqual(P.resolutionFor("16:9 (Widescreen)", 0.4), { width: 864, height: 480 });
   assert.deepEqual(P.resolutionFor("16:9 (Widescreen)", 1.0), { width: 1376, height: 768 });
-  assert.deepEqual(P.resolutionFor("16:9 (Widescreen)", 0.88), { width: 1280, height: 736 });
   assert.deepEqual(P.resolutionFor("1:1 (Square)", 0.5625), { width: 768, height: 768 });
   assert.equal(P.framesFor(5), 124);
   assert.equal(P.framesFor(15), 362);
@@ -78,13 +90,14 @@ test("resolution and frame math match ComfyUI", () => {
 
 test("t2v sets values where the template keeps them and leaves the template untouched", () => {
   const tpl = t2v();
+  tpl["115"].inputs.megapixels = 1.0;
   const before = JSON.stringify(tpl);
   const { prompt } = P.buildPrompt(tpl, { ...base, mode: "t2v" });
   assert.equal(JSON.stringify(tpl), before);
   assert.equal(prompt["140:131"].inputs.prompt, "a cat yawns");
   assert.equal(prompt["140:133"].inputs.value, 8);
   assert.equal(prompt["115"].inputs.aspect_ratio, "9:16 (Portrait Widescreen)");
-  assert.equal(prompt["115"].inputs.megapixels, 0.88);
+  assert.equal(prompt["115"].inputs.megapixels, 0.4);
   assert.equal(prompt["140:129"].inputs.noise_seed, 42);
   assert.equal(prompt["140:139"].inputs.value, true);
 });

@@ -114,8 +114,8 @@ paths:
                 prompt: {type: string, minLength: 1, maxLength: 20000}
                 resolution:
                   type: string
-                  enum: [768P, 2K]
-                  default: 768P
+                  enum: [480P, 768P, 2K]
+                  default: 480P
                   description: Native MiniMax-H3 resolution. The original MP4 is delivered unchanged.
                 duration: {type: integer, minimum: 4, maximum: 15}
                 ratio: {type: string, enum: ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9", "adaptive"]}

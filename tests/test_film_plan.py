@@ -15,7 +15,7 @@ _spec.loader.exec_module(fp)
 
 
 def test_assembly_preserves_native_size_except_padded_colab_720p():
-    for size in [(1344, 768), (1376, 768), (2048, 1152), (1280, 720)]:
+    for size in [(864, 480), (480, 864), (1344, 768), (1376, 768), (2048, 1152), (1280, 720)]:
         assert fp.assembly_size(size) == size
     assert fp.assembly_size((1280, 736)) == (1280, 720)
 
@@ -38,6 +38,7 @@ def test_video_backend_follows_the_platform():
 
 
 def test_overlay_padding_is_marked_cropped():
+    assert fp.bitstream_crop(864, 480) == {}
     assert fp.bitstream_crop(1280, 720) == {"crop_bottom": 16}
     assert fp.bitstream_crop(1920, 1080) == {"crop_bottom": 8}
     assert fp.bitstream_crop(1080, 1920) == {"crop_right": 8}
@@ -45,8 +46,11 @@ def test_overlay_padding_is_marked_cropped():
 
 
 def test_styles_scale_from_1080p_measurements():
+    native = fp.styles_for(864, 480)
+    assert native["yellow"]["size"] == 35 and native["white"]["size"] == 28
+    assert native["white"]["x"] == 432 and native["yellow"]["x"] == 49
     st = fp.styles_for(1280, 720)
-    assert st["yellow"]["size"] == 52 and st["white"]["size"] == 41      # production.md step 8 table
+    assert st["yellow"]["size"] == 52 and st["white"]["size"] == 41
     assert st["white"]["x"] == 640 and st["yellow"]["x"] == 73
     assert st["yellow"]["edge"]["As"] == fp.STYLES_1080["yellow"]["edge"]["As"]   # opacities unchanged
     assert st["yellow"]["edge"]["sg"] == pytest.approx(10.29 * 2 / 3)

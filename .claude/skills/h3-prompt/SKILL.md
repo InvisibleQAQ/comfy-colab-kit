@@ -5,7 +5,7 @@ description: 为本仓库的 MiniMax H3（网关 API 和 Colab 工作流）写�
 
 # H3 提示词写作
 
-默认按[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)为 **MiniMax H3** 写提示词，原生 **768P**，每段 4–15 整秒。清晰度由提交参数控制。仅在用户要求时用 2K 或 Colab 工作流。
+默认按[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)为 **MiniMax H3** 写提示词，原生 **480P**，每段 4–15 整秒。清晰度由提交参数控制。仅在用户要求时用 768P、2K 或 Colab 工作流。
 
 以下为 Colab 工作流的历史经验。官方推荐的流程是先由 H3-Context-IR 把用户的自由描述改写成结构化提示词，再交给 H3-Base 生成。H3-Context-IR 只以付费托管 API 提供，本仓库在 Colab 上只跑 H3-Base，所以提示词会原样进入模型。2026-11-17 用自由描述测试时，参考图和参考音频没有效果；改成官方结构化格式后才生效。
 

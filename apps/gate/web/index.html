@@ -927,8 +927,8 @@ ckit profiles --json
   - 推荐调用 MCP 工具: \`gate_img2img(image="<本地路径或图片URL>", prompt="...", denoise=0.75)\`（自动完成 \`/upload/image\` 上传与重绘）。
   - **\`flux-klein\` 指令改图**: 基于 \`ReferenceLatent\` 像素级保持原图背景与构图，直接输入英文修改指令（如 \`"Add cool neon cyan sunglasses and change the hat to gold"\`）。
   - **\`moss-image\` 重绘幅度 \`denoise\`**: \`0.2~0.35\` 微调修复；\`0.4~0.65\` 换装/换风格；\`0.7~1.0\` 大幅重绘。
-- **视频默认用 MiniMax H3 生成，原生 768P**。打开 [视频工作室](${origin}/_gate/studio)，无需唤醒 GPU，用户明确要求时才选 2K。
-  - 直接调用网关 API 时，每次带上 \`X-Kit-Studio: 1\`。先用 \`GET /_gate/h3-api\` 检查 \`enabled\`，再用 \`POST /_gate/h3-api/videos\` 提交 \`prompt\`、\`duration\`（4–15 整秒）、\`ratio\` 和 \`resolution\`（默认 \`768P\`）。
+- **视频默认用 MiniMax H3 生成，原生 480P**。打开 [视频工作室](${origin}/_gate/studio)，无需唤醒 GPU，用户明确要求时才选 768P 或 2K。
+  - 直接调用网关 API 时，每次带上 \`X-Kit-Studio: 1\`。先用 \`GET /_gate/h3-api\` 检查 \`enabled\`，再用 \`POST /_gate/h3-api/videos\` 提交 \`prompt\`、\`duration\`（4–15 整秒）、\`ratio\` 和 \`resolution\`（默认 \`480P\`）。
   - 提交按用量计费。保存任务 ID，用 \`GET /_gate/h3-api/videos/{id}\` 查询进度，完成后从 \`GET /_gate/h3-api/videos/{id}/content\` 下载并检查，再提交下一段。状态不明先核对任务或用量。
 - **仅在用户指定 Wan 时使用 \`wan-ltx-video\`，每次唤醒 GPU 前先征得同意。**
   - 唤醒命令: \`ckit wake --profile wan-ltx-video --wait\`（或在线切换 \`ckit switch wan-ltx-video\`）。

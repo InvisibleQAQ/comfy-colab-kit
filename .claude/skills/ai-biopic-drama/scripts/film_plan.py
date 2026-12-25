@@ -4,7 +4,7 @@ Standard library only, so tests/test_film_plan.py runs without ffmpeg, numpy or 
 film_kit.py; the command-line tools are assemble_film.py and mix_music.py.
 
 Project layout these helpers read (paths relative to the project folder that holds film.json):
-  film.json            [{"seg": "seg01", "file": "seg01/v1_std720.mp4", "fade_out": 0.5, "subs": "seg01/subs.json"}, ...]
+  film.json            [{"seg": "seg01", "file": "seg01/v1_std480.mp4", "fade_out": 0.5, "subs": "seg01/subs.json"}, ...]
                        fade_out and subs are optional.
   segNN/subs.json      {"yellow": [{"t0", "t1", "text"}], "white": [{"t0", "t1", "text"}]} on the segment clock
                        (subs_v1.json is read too). When absent, subtitles come from:
@@ -40,7 +40,7 @@ _EDGE_LENGTHS = ("wo", "dx", "dy", "ss", "rs", "sg", "rg")   # pixel lengths sca
 
 
 def styles_for(width: int, height: int) -> dict:
-    """Caption styles for a landscape frame, scaled from the 1080p measurements (1280x720 -> 2/3)."""
+    """Caption styles for a landscape frame, scaled from the 1080p measurements (864x480 -> 0.45)."""
     if width < height:
         raise ValueError(f"{width}x{height}: caption styles are measured for landscape films only")
     s = width / REF_W
@@ -60,7 +60,7 @@ def parse_size(text: str) -> tuple[int, int]:
 
 
 def assembly_size(source: tuple[int, int]) -> tuple[int, int]:
-    """Keep native MiniMax H3 dimensions, with the existing crop for padded Colab 720P."""
+    """Keep native MiniMax H3 dimensions, cropping only legacy padded Colab clips."""
     return (1280, 720) if source == (1280, 736) else source
 
 

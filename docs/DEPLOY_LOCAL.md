@@ -188,7 +188,7 @@ H3_API_KEY_FILE=/run/h3/h3_api_key
 H3_API_URL_FILE=/run/h3/h3_api_url
 ```
 
-ComfyUI Studio defaults to **MiniMax H3** at native **768P** (`STUDIO_DEFAULT_BACKEND=api`).
+ComfyUI Studio defaults to **MiniMax H3** at native **480P** (`STUDIO_DEFAULT_BACKEND=api`).
 Set `STUDIO_DEFAULT_BACKEND=colab` to start new drafts on the GPU workflow. Saved drafts keep their choices.
 The standalone page always selects **MiniMax H3**. Local Compose binds to loopback. The standard
 SSH tunnel origins at `http://127.0.0.1:18188` and `http://localhost:18188` can reach the local gate.

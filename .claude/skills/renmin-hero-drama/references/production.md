@@ -69,8 +69,8 @@
 
 ## 6. 生成
 
-- 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 **MiniMax H3** 生成原生 **768P**。每段 4–15 整秒。只有用户要求时才选 2K。保存任务 ID，提交结果不明时先[查原任务](../../../../docs/AGENT_SKILL.md#minimax-h3-video)，没拿到 ID 先核对用量。
-- 仅在用户指定 Colab 时，每次唤醒前先问用户。选 `minimax-h3-video-full` 和「Colab · 工作流」，标准 20 步，关闭闪电，720P。开机、隧道和保活见 `h3-video-remake` 和 `docs/STUDIO.md`。
+- 默认在[工作室](http://127.0.0.1:8080/_gate/studio)通过网关 API 用 **MiniMax H3** 生成原生 **480P**。每段 4–15 整秒。只有用户要求时才选 768P 或 2K。保存任务 ID，提交结果不明时先[查原任务](../../../../docs/AGENT_SKILL.md#minimax-h3-video)，没拿到 ID 先核对用量。
+- 仅在用户指定 Colab 时，每次唤醒前先问用户。选 `minimax-h3-video-full` 和「Colab · 工作流」，标准 20 步，关闭闪电，默认 480P。开机、隧道和保活见 `h3-video-remake` 和 `docs/STUDIO.md`。
 - **用户另行同意后可改用 AutoDL 托管工作流 `minimax_h3_zm_u24`。**【实测】
   - 按秒付费（768p 白天 ¥0.05/s），用前问用户。
   - 令牌放在 `.env` 的 `AUTODL_TOKEN`，不打印。
@@ -97,7 +97,7 @@
 
 ## 8. 包装和拼接
 
-1. 保留网关原始 MP4。默认按首段原生尺寸拼接，片尾卡也用同一尺寸。仅 AutoDL 旧流程使用 `bash scripts/prep_clip.sh <输出> _prep/<段>.mp4 [x:y:w:h:t0:t1]`：把 1344×768 裁成 1344×756（16:9），可选抹字。GPU 编码（Mac 用 VideoToolbox，Windows 用 NVENC，`KIT_VIDEO_BACKEND` 可强制），裁切和抹字在 CPU。Colab 720P（1280×736）不用这一步，`assemble_film.py` 自己裁。
+1. 保留网关原始 MP4。默认按首段原生尺寸拼接，片尾卡也用同一尺寸。仅 AutoDL 旧流程使用 `bash scripts/prep_clip.sh <输出> _prep/<段>.mp4 [x:y:w:h:t0:t1]`：把 1344×768 裁成 1344×756（16:9），可选抹字。GPU 编码（Mac 用 VideoToolbox，Windows 用 NVENC，`KIT_VIDEO_BACKEND` 可强制），裁切和抹字在 CPU。Colab 默认 480P，横屏 16:9 保留 864×480，直接拼接，不裁边。
 2. 每段写 `subs.json`，时间是段内时钟：
    - `yellow`：花字。普通文本是左上场景字，`[T]` 是开场大标题，`[R]` 是红色竖排安全提示，`[E]` 是片尾卡。
    - `white`：底部台词。时间取 qc 听写的实际说话时间，前提早 0.08 s、后延 0.15 s。

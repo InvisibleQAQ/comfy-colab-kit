@@ -34,7 +34,7 @@ This document defines an **Agent Skill** for autonomous AI coding agents (Claude
 
 ### MiniMax H3 video
 
-For video, default to **MiniMax H3** at native **768P** through the gate API. Open
+For video, default to **MiniMax H3** at native **480P** through the gate API. Open
 [Studio](http://127.0.0.1:8080/_gate/studio) or call the gate directly. Check the backend and resolution
 when reusing a project. Use a Colab workflow only on request and ask before each wake.
 Both work while Colab sleeps. Use the gate credentials above and include `X-Kit-Studio: 1` on every
@@ -51,7 +51,7 @@ fails, check availability with `curl --noproxy '' -H 'X-Kit-Studio: 1' http://12
 | Download the original MP4 | `GET /_gate/h3-api/videos/{id}/content` once `result_available` is true |
 | Cancel if `cancellable` is true | `POST /_gate/h3-api/videos/{id}/cancel` |
 
-Send the prompt, whole seconds (4–15), ratio and resolution (`768P` by default, `2K` on request).
+Send the prompt, whole seconds (4–15), ratio and resolution (`480P` by default, `768P` or `2K` on request).
 The gate selects the model. See the [request schema](../apps/gate/openapi.yaml) for optional assets.
 Save the returned `id` even if the status is `submission_unknown`. Poll one task at a time, respect
 `Retry-After`, and check usage before retrying a submission that returned no ID. Download and review

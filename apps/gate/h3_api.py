@@ -23,7 +23,8 @@ ROLES = {"first_frame": "image", "last_frame": "image", "reference_image": "imag
 MIMES = {"image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime",
          "audio/mpeg", "audio/wav", "audio/mp4", "audio/flac"}
 RATIOS = {"16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "adaptive"}
-RESOLUTIONS = {"768P", "2K"}
+DEFAULT_RESOLUTION = "480P"
+RESOLUTIONS = (DEFAULT_RESOLUTION, "768P", "2K")
 TASK_STATES = {"submitting", "submitted", "pending", "queued", "running", "succeeded",
                "failed", "cancelled", "submission_unknown"}
 FAILURE_CODES = {"invalid_input", "unsupported_format", "content_policy", "rate_limited",
@@ -59,9 +60,9 @@ def video_payload(data: dict) -> dict:
     """Accept only the Studio subset, with inline data and no caller-controlled destinations."""
     if not isinstance(data, dict) or set(data) - {"prompt", "duration", "ratio", "assets", "resolution"}:
         raise ValueError("视频生成参数无效")
-    resolution = data.get("resolution", "768P")
+    resolution = data.get("resolution", DEFAULT_RESOLUTION)
     if not isinstance(resolution, str) or resolution not in RESOLUTIONS:
-        raise ValueError("输出清晰度仅支持 768P 和 2K")
+        raise ValueError("输出清晰度仅支持 " + "、".join(RESOLUTIONS))
     prompt, duration, ratio = (data.get(k) for k in ("prompt", "duration", "ratio"))
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
         raise ValueError("画面描述需要 1–20000 个字符")

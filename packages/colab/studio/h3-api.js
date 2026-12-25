@@ -1,9 +1,15 @@
 // Browser side of the gate's MiniMax-H3 adapter. No provider credentials live here.
 export const RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
-export const DEFAULT_RESOLUTION = "768P";
-export const RESOLUTIONS = [["768P", "768P · 原生"], ["2K", "2K · 原生"]];
+export const DEFAULT_RESOLUTION = "480P";
+export const RESOLUTIONS = [DEFAULT_RESOLUTION, "768P", "2K"].map((key) => [key, key + " · 原生"]);
 export const isCloud = (j) => j.meta?.backend === "api";
-export const savedResolution = (value) => value === "2K" ? "2K" : DEFAULT_RESOLUTION;
+const validResolution = (value) => RESOLUTIONS.some(([key]) => key === value);
+export const savedResolution = (value) => {
+  if (value === "768") return "768P";
+  return validResolution(value) ? value : DEFAULT_RESOLUTION;
+};
+// API jobs recorded before the resolution field was added were generated at 768P.
+export const recordedResolution = (value) => savedResolution(value ?? "768P");
 
 // Standalone Studio always opens on the API. Embedded drafts can opt into the GPU workflow.
 export function draftSettings(draft, standalone, defaultBackend = "api") {
@@ -39,7 +45,7 @@ export function inputs(f) {
 }
 
 export function validate(f) {
-  if (!RESOLUTIONS.some(([key]) => key === (f.cloudRes ?? DEFAULT_RESOLUTION))) return "请重新选择清晰度";
+  if (!validResolution(f.cloudRes ?? DEFAULT_RESOLUTION)) return "请重新选择清晰度";
   const seconds = Number(f.duration);
   if (!Number.isInteger(seconds) || seconds < 4 || seconds > 15) return "请输入 4–15 之间的整数秒";
   if (!f.prompt.trim() || [...f.prompt].length > 20000) return "请输入 1–20000 字的画面描述";

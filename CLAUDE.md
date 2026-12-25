@@ -38,6 +38,6 @@ python3 scripts/media.py speech outputs/lines.txt outputs/voice.wav --voice zh-C
 Omit `--media` for text only. Add `--reference outputs/ref.png` to edit one image.
 The existing `llm.py`, `watch.py` and `autodl.py` commands select the gate under Claude Code.
 Use `KIT_MEDIA_GATE=1` when a launcher strips `CLAUDECODE`. For video, default to **MiniMax H3** through the
-[gate API](docs/AGENT_SKILL.md#minimax-h3-video) at native **768P**. Use 2K or Colab only on request.
+[gate API](docs/AGENT_SKILL.md#minimax-h3-video) at native **480P**. Use 768P, 2K or Colab only on request.
 Get approval before using AutoDL and check the task ID before retrying any uncertain submission.
 See [local media services](docs/MEDIA_API.md) for configuration and limits.

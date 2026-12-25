@@ -2,7 +2,7 @@
  "recommended_threshold": 0.4,
  "should_trigger": [
   {
-   "text": "用 MiniMax H3 生成一条游戏制作人的 AI 人物短剧，默认 768P",
+   "text": "用 MiniMax H3 生成一条游戏制作人的 AI 人物短剧，默认 480P",
    "family": "make_own"
   },
   {

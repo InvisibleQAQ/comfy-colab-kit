@@ -18,6 +18,14 @@ const OUTPUT_CLASSES = new Set(["SaveVideo", "SaveImage", "SaveAnimatedWEBP", "S
   "PreviewImage", "PreviewAudio", "SaveWEBM", "VHS_VideoCombine"]);
 export const FPS = 24;
 
+export const COLAB_RESOLUTIONS = [
+  { key: "480", label: "480P", mp: 0.4 },
+  { key: "768", label: "768P", mp: 1.0 },
+];
+// Drafts and reuse follow the current presets. Only history needs the retired 720P dimensions.
+export const colabResolution = (key) => COLAB_RESOLUTIONS.find((r) => r.key === key) || COLAB_RESOLUTIONS[0];
+export const recordedResolution = (key) => key === "720" ? { key, label: "720P", mp: 0.88 } : colabResolution(key);
+
 export const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && Number.isInteger(v[1]);
 const clone = (o) => (typeof structuredClone === "function" ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 
