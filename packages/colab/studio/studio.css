@@ -376,3 +376,7 @@ body.kit-studio-open #kit-pill { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #kit-studio *, .ks-toast { animation: none !important; transition: none !important; }
 }
+
+.ks-backends { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ks-backends .ks-segbtn { height: 40px; border-radius: var(--ks-radius-sm); font-size: 14px; font-weight: 600; }
+.ks-job-body small { overflow-wrap: anywhere; }

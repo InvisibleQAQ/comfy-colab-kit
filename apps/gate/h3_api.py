@@ -6,6 +6,7 @@ import binascii
 import json
 import re
 from collections import Counter
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -156,7 +157,13 @@ async def _relay(request, endpoint, key, headers, suffix, payload):
         return _reply(headers, 502, message="连接中断，请先核对已有任务")
 
 
-def install(router, settings: Settings):
+def install(router, settings: Settings, studio: Path):
+    async def page(request):
+        return web.FileResponse(Path(__file__).parent / "web/studio.html", headers={"Cache-Control": "no-store"})
+
+    async def asset(request):
+        return web.FileResponse(studio / request.match_info["file"], headers={"Cache-Control": "no-cache"})
+
     async def handler(request):
         origin = request.headers.get("Origin")
         headers = {"Cache-Control": "no-store", "Vary": "Origin"}
@@ -201,6 +208,8 @@ def install(router, settings: Settings):
                 return _reply(headers, 400, message=str(e))
         return await _relay(request, endpoint, key, headers, suffix, payload)
 
+    router.add_get("/_gate/studio", page)
+    router.add_get(r"/_gate/studio/{file:studio\.css|studio\.js|patch\.js|queue\.js|h3-api\.js}", asset)
     for method, route in [("GET", ""), ("POST", "/videos"), ("GET", "/videos/{task}"),
                           ("GET", "/videos/{task}/content"), ("POST", "/videos/{task}/cancel")]:
         router.add_route(method, PREFIX + route, handler)

@@ -1,6 +1,6 @@
 ---
 name: comfy-colab-kit
-description: ComfyUI on Colab L4 GPU gate operator. Wake, switch profiles (moss-image, flux-klein, wan-ltx-video, sd-latest, qwen-image, minimax-h3-image, minimax-h3-video), check CU budget, upload reference images, generate images (Txt2Img / Img2Img / ReferenceLatent edit) or videos (Wan 2.2 TI2V / LTX-Video), and release compute.
+description: ComfyUI on Colab L4 GPU gate operator. Wake, switch profiles (moss-image, flux-klein, wan-ltx-video, sd-latest, qwen-image, minimax-h3-image, minimax-h3-video), check CU budget, upload reference images, generate images (Txt2Img / Img2Img / ReferenceLatent edit) or videos (MiniMax H3 at native 768P through the gate API by default, Colab workflows on request), and release compute.
 ---
 
 # Comfy Colab Kit Operator Skill (`/comfy-colab-kit`)
@@ -31,7 +31,15 @@ Agent 操作网关时，网关地址与凭据按以下优先级解析：
 
 ---
 
-## 2. 获取与安装 ckit CLI 工具
+## 2. 视频生成与 Colab 工具
+
+### MiniMax H3 视频
+
+文生视频、首尾帧和参考生成默认通过网关 API 使用 **MiniMax H3**。打开[工作室](http://127.0.0.1:8080/_gate/studio)，复用草稿时核对后端和清晰度。也可按[网关调用说明](../../docs/AGENT_SKILL.md#minimax-h3-video)直接请求网关，每次请求都带上 `X-Kit-Studio: 1`。先用 `GET /_gate/h3-api` 检查是否可用。无需唤醒 GPU、安装 CLI 或读取本机配置文件。
+
+默认原生 **768P**，用户明确要求时才选 2K。每段 4–15 整秒。网关不可用时报告原因，不自动唤醒 GPU 或切换计费渠道。提交按用量计费。每次只提交一段，保存任务 ID，下载并检查后再提交下一段。如果提交结果不明，先查询原任务。没有 ID 时先核对用量。
+
+### Colab 工具
 
 `ckit` 是专为 Agent 和工程师打造的轻量命令行工具与 MCP 服务器，**完全基于 Python 3 标准库，无任何第三方 pip 运行时依赖**。
 
@@ -131,7 +139,7 @@ ckit profiles --json   # Agent 结构化 JSON
 > - 若需自定义帧数（如 49 帧视频）或高级参数，可参考 `packages/cli/moss_template.py`（`make_flux_klein_txt2img_graph`、`make_flux_klein_img2img_graph`、`make_wan_video_graph`）与下方 §6 的 API 模板。
 
 ### 方式 C: 查询当前活跃会话状态
-请求相对路径：`GET /_gate/status`；响应中 `profile` 为当前 GPU 运行的模型配置。若当前运行的 Profile 与任务不匹配（例如当前是 `moss-image`，但用户要求生成视频），Owner Agent 可直接调用 `ckit switch wan-ltx-video`（或 `ckit wake --profile wan-ltx-video --wait`）切换。
+`GET /_gate/status` 返回的 `profile` 只影响 Colab 工作流。使用 MiniMax H3 的网关 API 时，无需切换当前 Profile。
 
 ---
 
@@ -140,7 +148,10 @@ ckit profiles --json   # Agent 结构化 JSON
 ```mermaid
 flowchart TD
     Req[用户生成需求] --> IsVideo{生成图片还是视频?}
-    IsVideo -- 视频: 文生视频 / 让图片动起来 --> WakeWan[唤醒或切换 profile: wan-ltx-video]
+    IsVideo -- 视频 --> VideoMode{用户指定 Colab 工作流吗?}
+    VideoMode -- 否 --> H3[MiniMax H3 · 网关 API · 默认原生 768P]
+    VideoMode -- 指定 Colab 上的 MiniMax H3 --> ColabH3[每次唤醒前征得同意后使用 Colab 工作流]
+    VideoMode -- 指定 Wan --> WakeWan[征得同意后唤醒或切换到 wan-ltx-video]
     WakeWan --> HasStartImg{是否提供首帧参考图?}
     HasStartImg -- 否: 文生视频 T2V --> WanT2V[调用 gate_txt2img 或 ckit generate]
     HasStartImg -- 是: 首帧图生视频 I2V --> WanI2V[调用 gate_img2img 或 ckit generate --image]
@@ -181,11 +192,14 @@ flowchart TD
      - `0.4 ~ 0.65`：改变服装、发型、局部物品或光影风格，主体轮廓保留。
      - `0.7 ~ 1.0`：剧烈重绘创作，仅保留原图大概色彩与氛围。
 
-### C. 视频生成：文生视频 (T2V) 与首帧图生视频 (I2V) (`wan-ltx-video`)
-- **触发时机**：用户要求生成视频、动画短片，或上传一张图片要求“让画面动起来 / 让角色跳出画面打招呼”。
+### C. 视频生成
+
+默认按[第 2 节](#minimax-h3-视频)用 MiniMax H3 生成视频。用户明确指定 Colab 时才走 GPU 工作流，每次唤醒前先征得同意。使用 MiniMax H3 工作流时，在 ComfyUI 工作室手动选择「Colab · 工作流」。
+
+#### 用户指定 Wan 时使用 `wan-ltx-video`
 - **第一步：确认并切换 Profile 为 `wan-ltx-video`**：
   ```bash
-  # 若当前休眠，直接以 wan-ltx-video 唤醒（约 70~90 秒就绪）：
+  # 若当前休眠，征得同意后以 wan-ltx-video 唤醒（约 70~90 秒就绪）：
   ckit wake --profile wan-ltx-video --wait
   # 若当前已就绪但运行的是其他图片 Profile，在线切换：
   ckit switch wan-ltx-video

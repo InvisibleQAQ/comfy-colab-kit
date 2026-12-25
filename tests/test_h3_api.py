@@ -37,6 +37,14 @@ async def gate(tmp_path, **env):
 
 async def test_studio_without_colab(tmp_path):
     async with gate(tmp_path, WAKE_ON_VISIT="true") as c:
+        for path in ["/_gate/studio", *("/_gate/studio/" + name for name in
+                     ["studio.js", "h3-api.js", "patch.js", "queue.js", "studio.css"])]:
+            res = await c.get(path)
+            assert res.status == 200
+            text = await res.text()
+            assert "test-only" not in text and "vendor.example" not in text
+            if path.endswith("studio.js"):
+                assert "MiniMax H3" in text
         assert await (await c.get(BASE, headers=HEADERS)).json() == {"enabled": True, "default_backend": "api"}
         (tmp_path / "secret").unlink()
         assert await (await c.get(BASE, headers=HEADERS)).json() == {"enabled": False, "default_backend": "api"}
@@ -46,7 +54,7 @@ async def test_studio_without_colab(tmp_path):
 async def test_private_endpoint_and_wake_page(tmp_path):
     async with gate(tmp_path) as c:
         html = await (await c.get("/")).text()
-        assert '"h3_api": true' in html
+        assert "MiniMax H3" in html and '"h3_api": true' in html
         assert "vendor.example" not in html and "test-only" not in html
         for url in ["", "http://api.vendor.example/videos", "https://user@api.vendor.example/videos",
                     "https://api.vendor.example:bad/videos",

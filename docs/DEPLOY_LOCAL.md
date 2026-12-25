@@ -75,6 +75,11 @@ python3 -m gate
 ```
 
 ### 5. Open Your Browser
+Local Compose publishes port 8080 on loopback only. For MiniMax-H3 video generation without waking a GPU,
+configure the optional [MiniMax H3 settings](#minimax-h3-setup) and open `http://localhost:8080/_gate/studio`.
+
+For Colab, follow these steps.
+
 Visit **`http://localhost:8080`**:
 1. Click **⚡ 唤醒 GPU (Wake GPU)** and choose your profile (`flux-klein`, `wan-ltx-video`, `moss-image`, etc.).
 2. Watch real-time streaming progress logs as the Colab L4 instance boots.
@@ -155,3 +160,36 @@ ckit --gate-url http://localhost:8080 stop
 - **Permission Denied on `./data`**: Run `chmod -R 777 ./data` if running across mixed host/Docker user permissions.
 - **Colab Auth Expired**: Re-run `docker run --rm -it -v $(pwd)/data:/data -e HOME=/data/home ghcr.io/firetable/comfy-colab-kit:latest colab sessions`.
 - **Colab asks to sign in on every call**: the container has no OS keyring, so the CLI cannot keep its token. Write the legacy token file once with the helper: `cp scripts/colab_login.py data/ && docker exec -it comfy-gate-local python /data/colab_login.py` (from Git Bash, prefix `MSYS_NO_PATHCONV=1`). It never prints the token; grant every permission on the Google page.
+
+## MiniMax H3 setup
+
+The gate needs two private files, `h3_api_key` containing the project key and `h3_api_url` containing the
+full HTTPS video creation URL including `/v1/videos`. Keep both outside the checkout. Only the operator
+and the gate process need file access. Owner agents use [Studio](STUDIO.md#minimax-h3-video) or the
+[gate endpoints](AGENT_SKILL.md#minimax-h3-video) with their usual gate credentials.
+
+Local Compose mounts the `h3-config` volume read-only at `/run/h3`. After the first Compose startup,
+copy both files from a private directory accessible only to the operator. The example uses the default
+Compose project name and the running gate image.
+
+```sh
+docker run --rm --network none --user 0:0 \
+  -v "$HOME/.config/comfy-colab-kit/h3:/input:ro" \
+  -v comfy-colab-kit-local_h3-config:/config \
+  "$(docker inspect -f '{{.Image}}' comfy-gate-local)" \
+  sh -c 'install -m 400 -o 10001 -g 10001 /input/h3_api_key /input/h3_api_url /config/'
+```
+
+Set the gate paths in `.env` and rerun `docker compose -f deploy/docker-compose.local.yml up -d`.
+Native deployments use the actual host paths. Leave these settings empty to disable paid generation.
+
+```dotenv
+H3_API_KEY_FILE=/run/h3/h3_api_key
+H3_API_URL_FILE=/run/h3/h3_api_url
+```
+
+ComfyUI Studio defaults to **MiniMax H3** at native **768P** (`STUDIO_DEFAULT_BACKEND=api`).
+Set `STUDIO_DEFAULT_BACKEND=colab` to start new drafts on the GPU workflow. Saved drafts keep their choices.
+The standalone page always selects **MiniMax H3**. Local Compose binds to loopback. The standard
+SSH tunnel origins at `http://127.0.0.1:18188` and `http://localhost:18188` can reach the local gate.
+For other origins open Studio on the gate directly.

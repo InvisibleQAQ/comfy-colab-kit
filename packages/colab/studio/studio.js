@@ -8,12 +8,15 @@
 // page, then patched (patch.js) and queued with POST /prompt. Results and the inputs that made them are kept in
 // this browser's IndexedDB, because the Colab disk is wiped when the GPU is released.
 //
-// Several videos can be in the works at once: each project keeps its own draft and records, every project's jobs
-// wait in ComfyUI's one queue (the GPU renders one at a time), and the queue panel shows the order with estimates.
-import { app } from "../../../scripts/app.js";
-import { api } from "../../../scripts/api.js";
+// Each project keeps its own draft and records. Colab jobs share ComfyUI's GPU queue.
+// H3 API jobs use the gate API and never enter that queue.
 import * as P from "./patch.js";
 import * as Q from "./queue.js";
+import * as H3 from "./h3-api.js";
+
+// The gate can also serve this same UI with no VM, ComfyUI modules or GPU heartbeat.
+const standalone = document.documentElement.dataset.kitStudio === "standalone";
+let app, api;
 
 const VERSION = 1;
 const MODE_LABEL = { t2v: "文生视频", i2v: "首尾帧", r2v: "参考生成", keyframes: "参考 + 固定画面" };
@@ -131,14 +134,38 @@ const db = {
     const d = await this.open();
     if (!d) return undefined;
     return new Promise((res, rej) => {
-      const t = d.transaction(store, mode);
-      const out = fn(t.objectStore(store));
+      const names = Array.isArray(store) ? store : [store];
+      const t = d.transaction(names, mode);
+      const out = fn(...names.map((name) => t.objectStore(name)));
       t.oncomplete = () => res(out && "result" in out ? out.result : undefined);
       t.onerror = () => rej(t.error);
       t.onabort = () => rej(t.error);
     });
   },
-  allJobs() { return this.tx("jobs", "readonly", (s) => s.getAll()).then((r) => r || []); },
+  async allJobs() {
+    // Move a legacy record and its MP4 together. An aborted transaction leaves both original keys intact.
+    return await this.tx(["jobs", "blobs"], "readwrite", (jobs, blobs) => {
+      const records = jobs.getAll();
+      records.onsuccess = () => {
+        for (const job of records.result) {
+          const { id, blobKey } = job;
+          H3.restoreJob(job);
+          if (id === job.id) continue;
+          jobs.add(job);
+          jobs.delete(id);
+          if (blobKey && blobKey !== job.blobKey) {
+            const video = blobs.get(blobKey);
+            video.onsuccess = () => {
+              if (!video.result) return;
+              blobs.add(video.result, job.blobKey);
+              blobs.delete(blobKey);
+            };
+          }
+        }
+      };
+      return records;
+    }) || [];
+  },
   getJob(id) { return this.tx("jobs", "readonly", (s) => s.get(id)); },
   // fields starting with "_" are page-lifetime state (live progress, an in-flight copy) and must not persist.
   // Other tabs may hold copies of the same job: merge into the saved record instead of overwriting it.
@@ -206,6 +233,7 @@ async function detectGate() {
 const PING_MS = 30000;
 const ACTIVE_WINDOW_MS = 10 * 60 * 1000;
 function keepAlive(force = false) {
+  if (standalone) return;
   const now = Date.now();
   if (!force && now - gate.lastPing < PING_MS) return;
   gate.lastPing = now;
@@ -335,7 +363,7 @@ async function upload(item) {
 // in memory, as they always have.
 const PROJECTS = "kit.studio.projects";
 const DRAFT = "kit.studio.draft"; // + "." + project id; the bare key is the one draft of pages before projects
-const FORM_DEFAULTS = { prompt: "", speed: "standard", duration: 5, res: "480", aspect: "16:9 (Widescreen)", refOpen: false,
+const FORM_DEFAULTS = { prompt: "", speed: "standard", duration: 5, res: "720", aspect: DEFAULT_ASPECTS[0], refOpen: false,
   refMethod: "refs", advOpen: false, seed: "", refImageSize: "match" };
 const MEDIA_KEYS = ["firstFrame", "lastFrame", "images", "videos", "audios", "anchors"];
 const emptyMedia = () => ({ firstFrame: null, lastFrame: null, images: [], videos: [], audios: [], anchors: [] });
@@ -367,14 +395,26 @@ function ensureProject(meta) {
 }
 
 const draftKey = (id) => `${DRAFT}.${id}`;
+// Normalize only saved settings. Prompts, files and project names belong to the user.
+for (const key of [DRAFT, ...projects.list.map((p) => draftKey(p.id))]) {
+  const d = readJSON(key);
+  if (!d?.backend || ["api", "colab"].includes(d.backend)) continue;
+  d.backend = "api";
+  try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* private mode */ }
+}
 function loadDraft(id) {
   let d = readJSON(draftKey(id));
   if (!d && id === Q.DEFAULT_PROJECT.id) d = readJSON(DRAFT);
-  return d && typeof d === "object" ? d : {};
+  const draft = d && typeof d === "object" ? d : {};
+  Object.assign(draft, H3.draftSettings(draft, standalone, state.defaultBackend));
+  if (draft.backend === "api" && draft.aspect && !H3.RATIOS.includes(aspectKey(draft.aspect))) delete draft.aspect;
+  const fields = { ...FORM_DEFAULTS, ...draft };
+  if (fields.backend === "colab" && !state.aspects.includes(fields.aspect)) fields.aspect = state.aspects[0];
+  return fields;
 }
 // `form` is the current project's draft. A project switch mutates it in place, so window.kitStudio.form stays
 // valid; the media of the drafts that are not on screen wait in `drafts`. `preview` is a page preference.
-const form = Object.assign({ preview: true }, FORM_DEFAULTS, loadDraft(projects.current), emptyMedia());
+const form = { preview: true, ...emptyMedia() };
 const drafts = new Map(); // project id -> { firstFrame, lastFrame, images, … } of a draft not on screen
 let draftTimer = 0;
 function writeDraft() {
@@ -407,8 +447,7 @@ function switchProject(id, keepOld = true) {
   const preview = form.preview;
   for (const k of Object.keys(form)) delete form[k];
   updateProjects(() => { projects.current = id; });
-  Object.assign(form, FORM_DEFAULTS, loadDraft(id), drafts.get(id) || emptyMedia(), { preview });
-  if (state.aspects.length && !state.aspects.includes(form.aspect)) form.aspect = state.aspects[0];
+  Object.assign(form, loadDraft(id), drafts.get(id) || emptyMedia(), { preview });
   drafts.delete(id);
   state.missing = null;
 }
@@ -439,7 +478,7 @@ function projectDialog(title, value, onOk) {
     onOk(name);
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } });
-  dialog(title, field("项目名称", input, { for: "ks-project-name", hint: "每个项目有自己的草稿和生成记录；所有项目的任务在同一个 GPU 队列里按提交顺序生成。" }),
+  dialog(title, field("项目名称", input, { for: "ks-project-name", hint: "每个项目单独保存草稿、后端选择和生成记录。" }),
     h("div", { class: "ks-dialog-foot" }, h("button", { class: "ks-btn", id: "ks-project-ok", onclick: ok }, "确定")));
   setTimeout(() => { input.focus(); input.select(); }, 0);
 }
@@ -466,6 +505,9 @@ async function deleteProject(id) {
   const p = projectById(id);
   if (!p || projects.list.length < 2) return;
   const list = [...jobs.values()].filter((j) => jobProjectId(j) === id);
+  if (list.some((j) => ACTIVE.has(j.status) && (standalone || H3.isCloud(j)))) {
+    toast("请等待任务结束，或先在生成记录中取消任务", "warn"); return;
+  }
   const active = list.filter((j) => ACTIVE.has(j.status)).length;
   const what = list.length ? `和它的 ${list.length} 条记录（保存在本浏览器里的视频也会删除${active ? `，${active} 个排队或生成中的任务会被取消` : ""}）` : "";
   if (!confirm(`删除项目「${p.name}」${what}？`)) return;
@@ -536,7 +578,7 @@ const ACTIVE = new Set(["preparing", "queued", "running"]);
 // view: "projects" (the picker every visit starts on) or "project" (create + records of the current project)
 const state = { view: "projects", tab: "create", filter: "all", scope: "project", search: "", running: null, queue: { running: [], pending: [] },
   plan: Q.planQueue([]), gpuFamily: null, aspects: DEFAULT_ASPECTS.slice(), submitting: false, fetching: null, missing: null,
-  lastUse: 0, pollFails: 0 };
+  lastUse: 0, pollFails: 0, cloud: null };
 const urls = new Map(); // blob key -> object URL
 let metaPreview = false; // the frontend sends previews with prompt ids: ignore the bare duplicate
 
@@ -698,7 +740,8 @@ let pollTimer = 0;
 function pollSoon(ms = 400) { clearTimeout(pollTimer); pollTimer = setTimeout(() => poll(true), ms); }
 
 async function poll(force = false) {
-  const active = () => [...jobs.values()].filter((j) => ACTIVE.has(j.status) && j.status !== "preparing");
+  if (standalone) return;
+  const active = () => [...jobs.values()].filter((j) => !H3.isCloud(j) && ACTIVE.has(j.status) && j.status !== "preparing");
   const queued = state.queue.running.length + state.queue.pending.length;
   if (!force && !active().length && !queued) return;
   if (active().length) keepAlive();
@@ -720,6 +763,7 @@ async function poll(force = false) {
 }
 
 async function syncHistory() {
+  if (standalone) return;
   try {
     const [hist, q] = await Promise.all([json("/history?max_items=200"), json("/queue")]);
     // the models on the GPU are the ones the latest finished prompt used (unknown if that was not a Studio job)
@@ -825,12 +869,110 @@ function onPreview(blob, meta) {
 }
 
 // ───────────────────────── generate ─────────────────────────
+const cloudBase = () => H3.base(gate.mode, settings.gateBase);
+async function checkCloud() {
+  try {
+    const config = await H3.call(cloudBase());
+    state.cloud = !!config.enabled;
+    state.defaultBackend = config.default_backend;
+  }
+  catch { state.cloud = false; }
+  if (root) scheduleRender();
+}
+
+async function submitCloud(f, mode, proj) {
+  const base = cloudBase();
+  if (!await db.open()) throw new Error("请启用浏览器存储后再提交，以便保存任务编号和视频");
+  setFooterStatus("正在准备素材…");
+  const data = await H3.payload(f);
+  const refs = await persistRefs(mode, f);
+  const meta = { v: VERSION, backend: "api", mode, prompt: f.prompt, duration: data.duration, res: data.resolution,
+    aspect: f.aspect, ratio: data.ratio, createdAt: Date.now(), project: { id: proj.id, name: proj.name } };
+  setFooterStatus("正在提交任务…");
+  let task;
+  try {
+    task = await H3.call(base, "/videos", data);
+    if (!task.id) throw new Error("没有收到任务编号");
+  } catch (e) {
+    throw new Error(e.message + "。如未收到任务编号，请先核对用量，避免重复提交。");
+  }
+  const job = { id: "api:" + task.id, taskId: task.id, status: "queued", meta, refs,
+    createdAt: meta.createdAt, cancellable: !!task.cancellable, _live: {},
+    _next: Date.now() + (task.retry || 0) * 1000,
+    _notice: task.status === "submission_unknown" ? "正在核实提交结果，请勿重复提交" : "" };
+  jobs.set(job.id, job);
+  await db.putJob(job);
+  if (projects.current === proj.id) {
+    state.tab = "records";
+    state.filter = "all";
+    state.scope = "project";
+  }
+  toast("任务已提交，可在生成记录中查看进度", "ok");
+  render();
+  pollCloud();
+}
+
+async function updateCloud(job) {
+  // The provider allows only one status/download operation at a time for a task.
+  const saved = await db.getJob(job.id);
+  if (saved && !ACTIVE.has(saved.status)) { Object.assign(job, saved); scheduleRender(); return; }
+  const base = cloudBase(), path = "/videos/" + job.taskId;
+  const task = await H3.call(base, path);
+  if (!ACTIVE.has(job.status)) return;
+  job._notice = "";
+  job._next = Date.now() + Math.max(9000, (task.retry || 0) * 1000);
+  job.cancellable = !!task.cancellable;
+  if (task.status === "failed") return finish(job, "failed", { error: task.failure_code || "视频生成失败" });
+  if (task.status === "cancelled") return finish(job, "cancelled");
+  if (task.status === "running" || task.status === "succeeded") {
+    job.status = "running";
+    job.startedAt ||= Date.now();
+    job._live.phase = task.status === "running" ? "生成中" : "正在获取原始 MP4";
+  } else if (task.status === "submission_unknown") {
+    job._notice = "正在核实提交结果，请勿重复提交";
+  }
+  saveJob(job);
+  if (task.status !== "succeeded" || !task.result_available) return;
+  const blob = await H3.call(base, path + "/content");
+  if (isDeleted(job.id)) return;
+  const key = "out:" + job.id;
+  await db.putBlob(key, blob);
+  finish(job, "done", { blobKey: key, bytes: blob.size });
+  if (settings.autoDownload && !job.autoDownloaded) {
+    job.autoDownloaded = true;
+    downloadJob(job);
+    saveJob(job);
+  }
+}
+
+function pollCloud() {
+  if (!state.cloud) return;
+  for (const job of jobs.values()) {
+    if (!H3.isCloud(job) || !ACTIVE.has(job.status) || job._polling || job._cancelling || job._next > Date.now()) continue;
+    job._polling = true;
+    const run = () => updateCloud(job);
+    const pending = navigator.locks
+      ? navigator.locks.request(job.id, { ifAvailable: true }, (lock) => lock && run()) : run();
+    pending.catch((e) => {
+      job._notice = e.message + "，稍后继续查询原任务";
+      job._next = Date.now() + Math.max(10000, (e.retry || 0) * 1000);
+    }).finally(() => { job._polling = false; scheduleRender(); });
+  }
+}
+
 function validate(f = form) {
   const errs = [];
   const mode = resolveMode(f);
   if (mode.error) errs.push(mode.error);
   if (!f.prompt.trim()) errs.push("先写一段画面描述");
   const d = Number(f.duration);
+  if (f.backend === "api") {
+    const error = H3.validate(f);
+    if (error) errs.push(error);
+    if (!state.cloud) errs.push(state.cloud === null ? "正在连接网关…" : "MiniMax H3 暂不可用，请检查网关连接和访问权限");
+    return { mode, errs };
+  }
+  if (standalone) errs.push("请前往 Colab 网关使用 GPU 工作流");
   if (!(d >= 1 && d <= 20)) errs.push("时长要在 1–20 秒之间");
   if (typeof mode === "string" && !kit.byMode[mode]) errs.push(`当前 GPU 配置没有「${MODE_LABEL[mode]}」工作流`);
   if (mode === "keyframes") {
@@ -852,16 +994,23 @@ function validate(f = form) {
 
 async function generate() {
   if (state.submitting) return;
+  if (standalone && form.backend !== "api") {
+    writeDraft();
+    location.assign("/");
+    return;
+  }
   // the submission works on a snapshot: uploads take a while, and a project switch must not change what is sent
   const f = { ...form, images: [...form.images], videos: [...form.videos], audios: [...form.audios], anchors: [...form.anchors] };
   const proj = currentProject();
   const { mode, errs } = validate(f);
   if (errs.length) { toast(errs[0], "err"); return; }
   state.submitting = true;
+  for (const b of createPane.querySelectorAll("[data-backend]")) b.disabled = true;
   state.missing = null;
   renderCreateFooter();
-  const seed = f.seed === "" || f.seed == null ? randomSeed() : Math.max(0, Math.floor(Number(f.seed)));
   try {
+    if (f.backend === "api") return await submitCloud(f, mode, proj);
+    const seed = f.seed === "" || f.seed == null ? randomSeed() : Math.max(0, Math.floor(Number(f.seed)));
     setFooterStatus("正在准备工作流…");
     const tpl = await template(mode);
     setFooterStatus("正在上传素材…");
@@ -927,6 +1076,7 @@ async function generate() {
     toast(e.message || String(e), "err", 9000);
   } finally {
     state.submitting = false;
+    for (const b of createPane.querySelectorAll("[data-backend]")) b.disabled = false;
     renderCreateFooter();
   }
 }
@@ -978,6 +1128,18 @@ async function persistRefs(mode, f = form) {
 }
 
 async function cancelJob(job) {
+  if (H3.isCloud(job)) {
+    if (!job.cancellable || job._cancelling) return;
+    job._cancelling = true;
+    try {
+      const task = await H3.call(cloudBase(), "/videos/" + job.taskId + "/cancel", {});
+      if (task.status === "cancelled") finish(job, "cancelled");
+      else pollCloud();
+    } catch (e) { toast("取消失败：" + e.message, "err"); }
+    finally { job._cancelling = false; }
+    return;
+  }
+  if (standalone) return;
   job._userCancel = true;
   try {
     if (job.status === "running") await fetch("/interrupt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt_id: job.id }) });
@@ -1016,7 +1178,8 @@ function purgeLater(ids, tries = 60) {
 
 async function deleteJobs(list) {
   const doomed = new Set(list.map((j) => j.id));
-  const onGpu = list.filter((j) => ACTIVE.has(j.status)).map((j) => j.id);
+  const gpu = standalone ? [] : list.filter((j) => !H3.isCloud(j));
+  const onGpu = gpu.filter((j) => ACTIVE.has(j.status)).map((j) => j.id);
   const keep = [...jobs.values()].filter((j) => !doomed.has(j.id));
   const stillUsed = new Set(keep.flatMap((j) => (j.refs || []).map((r) => r.blobKey)).filter(Boolean));
   for (const job of list) {
@@ -1029,14 +1192,14 @@ async function deleteJobs(list) {
     cards.get(job.id)?.remove();
     cards.delete(job.id);
   }
-  fetch("/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: list.map((j) => j.id) }) }).catch(() => {});
+  if (gpu.length) fetch("/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: gpu.map((j) => j.id) }) }).catch(() => {});
   if (onGpu.length) purgeLater(onGpu);
-  pollSoon();
+  if (gpu.length) pollSoon();
   render();
 }
 
 async function downloadJob(job) {
-  const href = job.blobKey ? await blobUrl(job.blobKey) : job.output && !job.expired ? viewUrl(job.output) : null;
+  const href = job.blobKey ? await blobUrl(job.blobKey) : !standalone && job.output && !job.expired ? viewUrl(job.output) : null;
   if (!href) { toast("这个视频已经不在了", "err"); return; }
   const ext = (job.output?.filename.match(/\.[a-z0-9]+$/i) || [".mp4"])[0];
   const a = h("a", { href, download: `studio_${new Date(job.createdAt).toISOString().slice(0, 19).replace(/[T:]/g, "-")}${ext}` });
@@ -1054,7 +1217,8 @@ async function reuse(job, seedOnly = false) {
     toast(`已填入种子 ${m.seed}：同样的设置会得到相同的运动`, "ok");
     return;
   }
-  Object.assign(form, { prompt: m.prompt || "", speed: m.speed || "standard", duration: m.duration || 5, res: m.res || "480",
+  Object.assign(form, { backend: standalone || H3.isCloud(job) ? "api" : "colab", prompt: m.prompt || "", speed: m.speed || "standard", duration: m.duration || 5,
+    res: H3.isCloud(job) ? form.res : m.res || "480", cloudRes: H3.isCloud(job) ? H3.savedResolution(m.res) : form.cloudRes,
     aspect: m.aspect || form.aspect, refImageSize: m.refImageSize || "match" });
   for (const it of allMedia()) dropItem(it);
   Object.assign(form, { firstFrame: null, lastFrame: null, images: [], videos: [], audios: [], anchors: [] });
@@ -1118,7 +1282,8 @@ function projectStats(id) {
   const rows = state.plan.rows.filter((r) => r.project?.id === id);
   return {
     total: list.length, done: list.filter((j) => j.status === "done").length,
-    running: rows.filter((r) => r.running).length, queued: rows.filter((r) => !r.running).length,
+    running: rows.filter((r) => r.running).length + list.filter((j) => H3.isCloud(j) && j.status === "running").length,
+    queued: rows.filter((r) => !r.running).length + list.filter((j) => H3.isCloud(j) && j.status === "queued").length,
     next: rows.find((r) => !r.running) || null,
     last: Math.max(projectById(id)?.createdAt || 0, ...list.map((j) => j.createdAt || 0)),
   };
@@ -1144,7 +1309,7 @@ function renderProjects() {
       h("div", { class: "ks-card-head" }, h("span", { class: "ks-bar" }), h("h2", null, "选择项目"),
         h("span", { class: "ks-count" }, String(projects.list.length))),
       h("div", { class: "ks-card-body" },
-        h("p", { class: "ks-hint ks-picker-hint" }, "一个视频一个项目，每个项目有自己的草稿和生成记录。GPU 一次只生成一个视频，不同项目提交的任务在 GPU 队列里按提交顺序生成。"),
+        h("p", { class: "ks-hint ks-picker-hint" }, "每个项目单独保存草稿和生成记录。进入项目后，在创作页选择生成后端。"),
         h("div", { class: "ks-proj-grid" },
           h("button", { class: "ks-proj-card ks-proj-new", id: "ks-project-new", onclick: createProject },
             h("span", { class: "ks-plus" }, "+"), h("span", null, "新建项目")),
@@ -1282,7 +1447,7 @@ function tip(text) {
 function buildShell() {
   root = h("div", { id: "kit-studio", class: "ks-root", "data-theme": settings.theme });
   const top = h("header", { class: "ks-top" },
-    h("div", { class: "ks-brand" }, h("span", { class: "ks-logo" }, icon("play", 14)), h("span", null, "Colab 视频工作室")),
+    h("div", { class: "ks-brand" }, h("span", { class: "ks-logo" }, icon("play", 14)), h("span", null, "MiniMax H3 视频工作室")),
     h("div", { class: "ks-top-right" },
       h("div", { class: "ks-status", id: "ks-status" }),
       h("button", { class: "ks-iconbtn", title: "使用说明", "aria-label": "使用说明", onclick: showHelp }, icon("help", 18)),
@@ -1293,6 +1458,7 @@ function buildShell() {
   const main = h("main", { class: "ks-main" },
     h("div", { class: "ks-head" },
       h("h1", null, "视频生成"),
+      standalone ? h("button", { class: "ks-btn ks-ghost", onclick: () => { writeDraft(); location.assign("/"); } }, "返回网关") :
       h("button", { class: "ks-btn ks-ghost", onclick: () => setHidden(true), title: "打开 ComfyUI 节点图（高级）" }, icon("graph"), "打开节点图")),
     h("nav", { class: "ks-projects", id: "ks-projects", "aria-label": "视频项目" }),
     queuePane = h("section", { class: "ks-queue", id: "ks-queue", "aria-label": "GPU 队列", hidden: true }),
@@ -1359,6 +1525,11 @@ function renderHeaderStatus() {
   const el = $("#ks-status", root);
   if (!el) return;
   clear(el);
+  if (standalone) {
+    el.append(h("span", { class: "ks-pill" }, state.cloud ? h("span", { class: "ks-led" }) : null,
+      state.cloud === null ? "正在连接…" : state.cloud ? "MiniMax H3 已就绪" : "MiniMax H3 未连接"));
+    return;
+  }
   if (gate.mode === "same" && gate.status) {
     const s = gate.status;
     const left = s.remaining_s != null ? `剩余 ${Math.max(0, Math.floor(s.remaining_s / 60))} 分钟` : "运行中";
@@ -1416,6 +1587,7 @@ function renderCreate() {
     h("div", { class: "ks-card-head" }, h("span", { class: "ks-bar" }), h("h2", null, "新建视频"),
       h("span", { class: "ks-modechip", title: "根据你放的参考素材自动选择" }, MODE_LABEL[typeof mode === "string" ? mode : "t2v"])),
     h("div", { class: "ks-card-body" },
+      renderBackend(),
       field("画面描述", textarea, { for: "ks-prompt", right: h("span", { id: "ks-count" }, `${form.prompt.length} 字`),
         tip: "写清楚主体、动作、镜头运动（类型、幅度、速度）、光线和声音。按 Ctrl+Enter 直接生成。用了参考素材时，在描述里用 <Picture 1>、<Video 1>、<Audio 1> 指代它们。" }),
       chips,
@@ -1424,19 +1596,44 @@ function renderCreate() {
       renderSettingsFields(),
       h("div", { class: "ks-sep" }),
       renderRefSection(mode),
-      renderAdvanced()),
+      form.backend === "api" ? null : renderAdvanced()),
     footer = h("div", { class: "ks-footer" }));
   renderCreateFooter();
 }
 
+function renderBackend() {
+  const cloud = form.backend === "api";
+  const choices = [["api", "MiniMax H3"], ["colab", "Colab · 工作流"]];
+  const selector = h("div", { class: "ks-backends", role: "group", "aria-label": "生成后端", id: "ks-backend" },
+    choices.map(([id, title]) => h("button", { class: "ks-segbtn" + (form.backend === id ? " on" : ""),
+      "aria-pressed": String(form.backend === id), "data-backend": id, disabled: state.submitting,
+      onclick: () => {
+        if (state.submitting || form.backend === id) return;
+        form.backend = id;
+        state.missing = null;
+        if (id === "api") {
+          if (!H3.RATIOS.includes(aspectKey(form.aspect))) form.aspect = DEFAULT_ASPECTS[0];
+          checkCloud();
+        } else if (!state.aspects.includes(form.aspect)) {
+          form.aspect = state.aspects.find((a) => aspectKey(a) === aspectKey(form.aspect)) || state.aspects[0];
+        }
+        writeDraft();
+        renderCreate();
+      } }, title)));
+  return field("生成后端", selector, { hint: cloud
+    ? "按用量计费，提交时会上传描述和所选素材。" + (standalone ? "无需唤醒 Colab。" : "切换后不会自动释放当前 GPU。")
+    : standalone ? "前往网关打开 Colab 工作流。文字草稿已保存，进入工作流后请重新选择本地素材。" : "使用当前 Colab GPU 和已安装的工作流。" });
+}
+
 function renderSettingsFields() {
   const wrap = h("div", { class: "ks-grid" });
-  wrap.append(field("模型", select("ks-speed", [["standard", "MiniMax H3 · 标准"], ["turbo", "MiniMax H3 · 闪电"]], form.speed, (v) => {
+  const cloud = form.backend === "api";
+  if (!cloud) wrap.append(field("模型", select("ks-speed", [["standard", "MiniMax H3 · 标准"], ["turbo", "MiniMax H3 · 闪电"]], form.speed, (v) => {
     form.speed = v; saveDraft(); renderCreate();
   }), { for: "ks-speed", class: "ks-span2",
     hint: form.speed === "turbo" ? "Lightning 加速 LoRA，步数少很多、出片快几倍，画面细节和动作稳定性会差一些" : "官方完整步数，画质优先" }));
 
-  const dur = h("input", { id: "ks-dur", class: "ks-input", type: "number", min: "1", max: "20", step: "1", value: String(form.duration),
+  const dur = h("input", { id: "ks-dur", class: "ks-input", type: "number", min: cloud ? "4" : "1", max: cloud ? "15" : "20", step: "1", value: String(form.duration),
     oninput: (e) => { form.duration = e.target.value; saveDraft(); paintDur(); renderCreateFooter(); } });
   const seg = h("div", { class: "ks-seg", role: "group", "aria-label": "常用时长" });
   const paintDur = () => {
@@ -1445,12 +1642,29 @@ function renderSettingsFields() {
     } }, `${d}s`)));
     const f = P.framesFor(Number(form.duration) || 0);
     const hintEl = $("#ks-durhint", wrap);
-    if (hintEl) hintEl.textContent = Number(form.duration) > 15 ? `超过 15 秒属于未验证范围 · 实际 ${f} 帧` : `24 fps · 实际 ${f} 帧（约 ${(f / 24).toFixed(1)} 秒）`;
+    if (hintEl) hintEl.textContent = cloud ? "4–15 秒，按整数秒提交" : Number(form.duration) > 15 ? `超过 15 秒属于未验证范围 · 实际 ${f} 帧` : `24 fps · 实际 ${f} 帧（约 ${(f / 24).toFixed(1)} 秒）`;
   };
   wrap.append(h("div", { class: "ks-field" },
     h("div", { class: "ks-label" }, h("label", { for: "ks-dur" }, "时长"), h("span", { class: "ks-unit" }, "秒")),
     dur, seg, h("div", { class: "ks-hint", id: "ks-durhint" })));
 
+  if (cloud) {
+    const adaptive = form.refMethod === "frames";
+    const options = adaptive ? [["adaptive", "自适应首帧"]] : H3.RATIOS.map((a) => [a, aspectLabel(a)]);
+    const aspect = select("ks-aspect", options, adaptive ? "adaptive" : aspectKey(form.aspect), (v) => {
+      form.aspect = state.aspects.find((a) => aspectKey(a) === v) || v;
+      saveDraft();
+    });
+    aspect.disabled = adaptive;
+    const resolution = select("ks-res", H3.RESOLUTIONS, form.cloudRes, (v) => {
+      form.cloudRes = v; writeDraft(); renderCreate();
+    });
+    wrap.append(field("清晰度", resolution, { for: "ks-res", hint: form.cloudRes === "2K"
+      ? "MiniMax H3 原生 2K，按 2K 计费，直接下载原片。" : "MiniMax H3 原生 768P，直接下载。" }),
+      field("画幅", aspect, { for: "ks-aspect", class: "ks-span2" }));
+    queueMicrotask(paintDur);
+    return wrap;
+  }
   const resSel = select("ks-res", RES.map((r) => [r.key, r.label]), form.res, (v) => { form.res = v; saveDraft(); renderCreate(); });
   const r = resolutionFor();
   wrap.append(field("清晰度", resSel, { for: "ks-res", hint: r ? `${r.width}×${r.height} · ${(RES.find((x) => x.key === form.res) || RES[0]).hint}` : "" }));
@@ -1559,7 +1773,7 @@ async function setFrame(slot, f) {
   const it = mediaItem(f, "image");
   await probeImage(it);
   form[slot] = it;
-  if (slot === "firstFrame") {
+  if (slot === "firstFrame" && form.backend !== "api") {
     const a = nearestAspect(it.width, it.height);
     if (a && a !== form.aspect) { form.aspect = a; toast(`已按首帧比例选择画幅 ${aspectLabel(a)}`, "info"); }
   }
@@ -1568,6 +1782,7 @@ async function setFrame(slot, f) {
 }
 
 function renderRefSection(mode) {
+  const cloud = form.backend === "api";
   const body = h("div", null);
   body.append(field("生成方式", select("ks-method", [["refs", "参考图片 / 视频 / 声音"], ["frames", "首帧和尾帧"]], form.refMethod, (v) => {
     form.refMethod = v; saveDraft(); renderCreate();
@@ -1592,17 +1807,17 @@ function renderRefSection(mode) {
 
     const vids = h("div", { class: "ks-rows", "data-drop": "videos" },
       form.videos.map((it, i) => row(it, h("div", { class: "ks-row-tags" }, t.videoAudios[i] ? tagBadge(t.videoAudios[i]) : null, tagBadge(t.videos[i]),
-        h("label", { class: "ks-check" }, h("input", { type: "checkbox", checked: it.useAudio, onchange: (e) => { it.useAudio = e.target.checked; renderCreate(); } }), "同时参考原声")),
+        cloud && !it.useAudio ? null : h("label", { class: "ks-check" }, h("input", { type: "checkbox", checked: it.useAudio, onchange: (e) => { it.useAudio = e.target.checked; renderCreate(); } }), "同时参考原声")),
         () => { dropItem(it); form.videos.splice(i, 1); renderCreate(); })),
       form.videos.length < LIMITS.videos ? h("button", { class: "ks-add", onclick: () => filePicker("video/*", true, (fs) => addFiles(fs, "videos")) }, "+ 添加参考视频") : null);
     body.append(field("参考视频", vids, { right: h("span", { class: "ks-muted" }, `${form.videos.length} / ${LIMITS.videos} · 学动作和镜头运动`),
-      tip: "2–15 秒。勾选「同时参考原声」时，原声的标签 <Audio j> 排在它的 <Video k> 前面。镜头运动最好同时用文字写清楚（类型、幅度、速度）。" }));
+      tip: cloud ? "上传 MP4 或 MOV 文件。将上传完整文件，需要参考声音时请单独添加音频。" : "2–15 秒。勾选「同时参考原声」时，原声的标签 <Audio j> 排在它的 <Video k> 前面。镜头运动最好同时用文字写清楚（类型、幅度、速度）。" }));
 
     const auds = h("div", { class: "ks-rows", "data-drop": "audios" },
       form.audios.map((it, i) => row(it, h("div", { class: "ks-row-tags" }, tagBadge(t.audios[i])), () => { dropItem(it); form.audios.splice(i, 1); renderCreate(); })),
-      form.audios.length < LIMITS.audios ? h("button", { class: "ks-add", onclick: () => filePicker("audio/*,video/*", true, (fs) => addFiles(fs, "audios")) }, "+ 添加参考音频") : null);
+      form.audios.length < LIMITS.audios ? h("button", { class: "ks-add", onclick: () => filePicker(cloud ? "audio/*" : "audio/*,video/*", true, (fs) => addFiles(fs, "audios")) }, "+ 添加参考音频") : null);
     body.append(field("参考声音", auds, { right: h("span", { class: "ks-muted" }, `${form.audios.length} / ${LIMITS.audios} · 学说话的音色`),
-      tip: "说话的音色或背景音乐。上传视频文件时只取它的声音。" }));
+      tip: cloud ? "可添加独立音频文件，需要搭配参考图片或视频。" : "说话的音色或背景音乐。上传视频文件时只取它的声音。" }));
 
     const dur = Number(form.duration) || 5;
     const anchors = h("div", { class: "ks-rows", "data-drop": "anchors" },
@@ -1611,8 +1826,8 @@ function renderRefSection(mode) {
         h("label", { class: "ks-time" }, "在第", h("input", { type: "number", class: "ks-input ks-mini", min: "0", max: String(dur), step: "0.1", value: String(it.time),
           oninput: (e) => { it.time = e.target.value; } }), "秒")),
       () => { dropItem(it); form.anchors.splice(i, 1); renderCreate(); })),
-      form.anchors.length < LIMITS.anchors ? h("button", { class: "ks-add", onclick: () => filePicker("image/*,video/*,audio/*", true, (fs) => addFiles(fs, "anchors")) }, "+ 添加锚点（图 / 片段 / 音频）") : null);
-    body.append(field("对口型 / 固定画面", anchors, { right: h("span", { class: "ks-muted" }, `${form.anchors.length} / ${LIMITS.anchors} · 指定某一刻的画面或声音`),
+      !cloud && form.anchors.length < LIMITS.anchors ? h("button", { class: "ks-add", onclick: () => filePicker("image/*,video/*,audio/*", true, (fs) => addFiles(fs, "anchors")) }, "+ 添加锚点（图 / 片段 / 音频）") : null);
+    if (!cloud || form.anchors.length) body.append(field("对口型 / 固定画面", anchors, { right: h("span", { class: "ks-muted" }, `${form.anchors.length} / ${LIMITS.anchors} · 指定某一刻的画面或声音`),
       tip: "把图片钉在第几秒（0 秒就是首帧），或者让一段视频片段 / 音频从第几秒开始。图片锚点已实测可精确落位；片段和音频锚点（对口型）还没有实测。" }));
   }
   const count = form.refMethod === "frames" ? [form.firstFrame, form.lastFrame].filter(Boolean).length
@@ -1659,6 +1874,20 @@ function renderCreateFooter() {
     clear(footer).append(slot, btn, note);
   }
   const { mode, errs } = validate();
+  if (standalone && form.backend !== "api") {
+    btn.disabled = state.submitting;
+    setFooterStatus("前往 Colab 网关");
+    note.textContent = "打开网关后，选择 MiniMax H3 视频配置。";
+    return;
+  }
+  if (form.backend === "api") {
+    clear(slot);
+    slot.dataset.sig = "";
+    btn.disabled = state.submitting || !state.cloud;
+    if (!state.submitting) setFooterStatus(form.cloudRes === "2K" ? "生成视频 · 2K" : "生成视频");
+    note.textContent = !state.cloud ? errs.at(-1) : errs[0] || "MiniMax H3 · " + form.cloudRes + " · " + form.duration + " 秒 · 按用量计费";
+    return;
+  }
   const msig = state.missing ? JSON.stringify([state.missing, state.fetching ? Math.floor((Date.now() - state.fetching.since) / 1000) : null]) : "";
   if (slot.dataset.sig !== msig) { slot.dataset.sig = msig; clear(slot); if (state.missing) slot.append(renderMissing()); }
   btn.disabled = state.submitting || !!state.fetching;
@@ -1768,7 +1997,7 @@ function renderRecords() {
     recordsPane.append(
       h("div", { class: "ks-card-head" }, h("span", { class: "ks-bar" }), h("h2", null, "生成记录"), h("span", { class: "ks-count", id: "ks-rec-count" }),
         h("span", { class: "ks-grow" }),
-        h("button", { class: "ks-iconbtn ks-boxed", title: "刷新", "aria-label": "刷新视频记录", onclick: () => { syncHistory(); poll(); } }, icon("refresh", 18)),
+        h("button", { class: "ks-iconbtn ks-boxed", title: "刷新", "aria-label": "刷新视频记录", onclick: async () => { syncHistory(); poll(); await checkCloud(); pollCloud(); } }, icon("refresh", 18)),
         h("button", { class: "ks-iconbtn ks-boxed", title: "清空已结束的记录（当前显示的项目范围）", "aria-label": "清空已结束的视频", onclick: () => {
           const done = [...jobs.values()].filter((j) => !ACTIVE.has(j.status) && (state.scope === "all" || jobProjectId(j) === projects.current));
           if (!done.length) return;
@@ -1817,15 +2046,15 @@ const STATUS = {
 function card(job) {
   let el = cards.get(job.id);
   if (!el) {
-    el = h("article", { class: "ks-job", "data-job": job.id },
+    el = h("article", { class: "ks-job", "data-job": H3.isCloud(job) ? "api:" + job.taskId : job.id },
       h("div", { class: "ks-job-media" }), h("div", { class: "ks-job-body" }));
     cards.set(job.id, el);
   }
-  const sig = `${job.status}|${job.blobKey || ""}|${job.expired ? 1 : 0}|${job.output?.filename || ""}`;
+  const sig = `${job.status}|${!!job.blobKey}|${job.expired ? 1 : 0}|${job.output?.filename || ""}`;
   if (el.dataset.sig !== sig) { el.dataset.sig = sig; paintMedia(el, job); }
   if (ACTIVE.has(job.status)) paintProgress(el, job);
   const proj = state.scope === "all" ? projectName(jobProjectId(job), Q.projectOf(job.meta).name) : "";
-  const bsig = `${job.status}|${job.error || ""}|${job.blobKey ? 1 : 0}|${job.expired ? 1 : 0}|${job.endedAt || 0}|${job.meta?.prompt?.length || 0}|${proj}`;
+  const bsig = `${job.status}|${job.cancellable}|${job.error || ""}|${job.blobKey ? 1 : 0}|${job.expired ? 1 : 0}|${job.endedAt || 0}|${job.meta?.prompt?.length || 0}|${proj}`;
   if (el.dataset.bsig !== bsig) { el.dataset.bsig = bsig; paintBody(el, job, proj); }
   return el;
 }
@@ -1834,15 +2063,16 @@ function paintMedia(el, job) {
   const box = clear($(".ks-job-media", el));
   const ratio = /^(\d+):(\d+)/.exec(job.meta?.aspect || "16:9");
   box.style.aspectRatio = ratio ? `${ratio[1]} / ${ratio[2]}` : "16 / 9";
-  if (job.status === "done" && (job.blobKey || (job.output && !job.expired))) {
+  if (job.status === "done" && (job.blobKey || (!standalone && job.output && !job.expired))) {
     const v = h("video", { controls: true, preload: "metadata", playsinline: true });
     box.append(v);
-    if (job.blobKey) blobUrl(job.blobKey).then((u) => { v.src = u || (job.output ? viewUrl(job.output) : ""); });
+    if (job.blobKey) blobUrl(job.blobKey).then((u) => { v.src = u || (!standalone && job.output ? viewUrl(job.output) : ""); });
     else v.src = viewUrl(job.output);
   } else if (job.status === "done") {
-    box.append(h("div", { class: "ks-media-note" }, "视频文件已随 GPU 释放而清除"));
+    box.append(h("div", { class: "ks-media-note" }, standalone ? "此浏览器中没有视频副本" : "视频文件已随 GPU 释放而清除"));
   } else if (ACTIVE.has(job.status)) {
-    box.append(h("img", { class: "ks-live", alt: "", src: job._live?.preview || "" }), h("div", { class: "ks-progress-wrap" }));
+    if (!H3.isCloud(job)) box.append(h("img", { class: "ks-live", alt: "", src: job._live?.preview || "" }));
+    box.append(h("div", { class: "ks-progress-wrap" }));
   } else {
     box.append(h("div", { class: "ks-media-note" }, STATUS[job.status]?.[0] || job.status));
   }
@@ -1854,7 +2084,10 @@ function paintProgress(el, job) {
   const L = job._live || {};
   let text = STATUS[job.status][0], pct = null, sub = "";
   const row = state.plan.rows.find((r) => r.id === job.id);
-  if (job.status === "queued") {
+  if (H3.isCloud(job)) {
+    text = L.phase || (job.status === "running" ? "生成中" : "排队中");
+    sub = job._notice || "已提交 " + fmtDur((Date.now() - job.createdAt) / 1000);
+  } else if (job.status === "queued") {
     const ahead = row ? row.ahead : 0;
     text = ahead ? `排队中 · 前面还有 ${ahead} 个` : "排队中";
     if (row?.startIn) sub = `约 ${fmtDur(row.startIn)}后开始`;
@@ -1884,15 +2117,18 @@ function paintBody(el, job, proj) {
     h("div", { class: "ks-job-meta" },
       h("span", { class: `ks-badge ks-b-${cls}` }, label),
       proj ? h("span", { class: "ks-badge ks-b-proj", title: "所属项目" }, proj) : null,
-      h("span", null, [MODE_LABEL[m.mode], size ? `${size.width}×${size.height}` : null, m.duration ? `${m.duration} 秒` : null,
+      H3.isCloud(job) ? h("span", null, ["MiniMax H3", MODE_LABEL[m.mode], H3.savedResolution(m.res), m.ratio === "adaptive" ? "自适应" : m.ratio, m.duration + " 秒"].join(" · ")) :
+      h("span", null, ["Colab", MODE_LABEL[m.mode], size ? `${size.width}×${size.height}` : null, m.duration ? `${m.duration} 秒` : null,
         m.speed === "turbo" ? "闪电" : "标准"].filter(Boolean).join(" · ")),
       job.endedAt && job.startedAt && job.status === "done" ? h("span", { class: "ks-muted" }, `用时 ${fmtDur((job.endedAt - job.startedAt) / 1000)}`) : null,
       h("span", { class: "ks-muted" }, fmtTime(job.createdAt))),
+    H3.isCloud(job) ? h("small", { class: "ks-muted" }, "任务 ID " + job.taskId) : null,
     h("div", { class: "ks-job-actions" },
       h("button", { class: "ks-act", title: "把这条记录的描述、设置和素材填回创作页", onclick: () => reuse(job) }, icon("copy", 14), "复用"),
-      m.seed != null ? h("button", { class: "ks-act", title: `种子 ${m.seed}`, onclick: () => reuse(job, true) }, "复用种子") : null,
-      job.status === "done" && (job.blobKey || (job.output && !job.expired)) ? h("button", { class: "ks-act ks-act-accent", onclick: () => downloadJob(job) }, icon("download", 14), "下载") : null,
-      ACTIVE.has(job.status) ? h("button", { class: "ks-act ks-act-danger", onclick: () => cancelJob(job) }, "取消")
+      !standalone && m.seed != null ? h("button", { class: "ks-act", title: `种子 ${m.seed}`, onclick: () => reuse(job, true) }, "复用种子") : null,
+      job.status === "done" && (job.blobKey || (!standalone && job.output && !job.expired)) ? h("button", { class: "ks-act ks-act-accent", onclick: () => downloadJob(job) }, icon("download", 14), "下载") : null,
+      ACTIVE.has(job.status) ? ((H3.isCloud(job) ? job.cancellable : !standalone) ?
+        h("button", { class: "ks-act ks-act-danger", onclick: () => cancelJob(job) }, "取消") : null)
         : h("button", { class: "ks-act ks-act-danger", onclick: () => { if (confirm("删除这条记录和保存在本浏览器里的视频？")) deleteJobs([job]); } }, "删除"))].filter(Boolean));
 }
 
@@ -1908,6 +2144,12 @@ function dialog(title, ...content) {
 }
 
 function showHelp() {
+  if (standalone) return dialog("使用说明",
+    h("ol", { class: "ks-help" },
+      h("li", null, "选择项目，填写画面描述和 4–15 秒的整数时长。MiniMax H3 默认使用 768P，也可选择 2K。两档均保存原始 MP4。"),
+      h("li", null, "参考图、视频和独立音频可以搭配。首帧和尾帧使用自适应画幅，单独提交。"),
+      h("li", null, "提交后按用量计费。请在「生成记录」查看进度。中途关闭页面后，用同一浏览器再次打开工作室可继续查询。"),
+      h("li", null, "视频和素材保存在当前浏览器，重要视频请及时下载。")));
   dialog("使用说明",
     h("ol", { class: "ks-help" },
       h("li", null, h("strong", null, "一个视频一个项目。"), "每次打开先选项目或新建项目，每个项目有自己的草稿和生成记录。GPU 一次只生成一个视频，不同项目提交的任务在「GPU 队列」里按提交顺序排队，面板上能看到排第几、大约什么时候开始。"),
@@ -1924,7 +2166,7 @@ async function showSettings() {
   const persisted = navigator.storage?.persisted ? await navigator.storage.persisted().catch(() => false) : false;
   const gateInput = h("input", { class: "ks-input", value: settings.gateBase, placeholder: "http://localhost:8080" });
   dialog("设置",
-    field("网关地址（SSH 隧道模式用）", gateInput, { hint: gate.mode === "same" ? "当前通过网关访问，不需要填写" : "工作室用它防止生成时被空闲关机，以及触发模型下载" }),
+    standalone ? null : field("网关地址（SSH 隧道模式用）", gateInput, { hint: gate.mode === "same" ? "当前通过网关访问，不需要填写" : "工作室用它防止生成时被空闲关机，以及触发模型下载" }),
     h("label", { class: "ks-switch" }, h("input", { type: "checkbox", checked: settings.autoDownload, onchange: (e) => { settings.autoDownload = e.target.checked; saveSettings(); } }),
       h("span", { class: "ks-switch-ui" }), "生成完成后自动下载到电脑"),
     h("div", { class: "ks-field" }, h("div", { class: "ks-label" }, "本浏览器存储"),
@@ -1935,7 +2177,7 @@ async function showSettings() {
         toast(ok ? "已设为持久保存" : "浏览器没有同意持久保存", ok ? "ok" : "warn");
       } }, "请求持久保存")),
     h("div", { class: "ks-dialog-foot" }, h("button", { class: "ks-btn", onclick: () => {
-      settings.gateBase = gateInput.value.trim() || "http://localhost:8080"; saveSettings(); $(".ks-dialog-wrap", root)?.remove(); renderHeaderStatus(); toast("已保存", "ok");
+      settings.gateBase = gateInput.value.trim() || "http://localhost:8080"; saveSettings(); checkCloud(); $(".ks-dialog-wrap", root)?.remove(); renderHeaderStatus(); toast("已保存", "ok");
     } }, "保存")));
 }
 
@@ -1946,7 +2188,7 @@ async function refreshGate() {
 }
 
 // ───────────────────────── boot ─────────────────────────
-async function boot() {
+async function initComfy() {
   let info;
   try { info = await json("/kit/info"); } catch { return; }
   const wfs = (info.workflows || []).filter((w) => P.MODES.includes(w.studio));
@@ -1955,40 +2197,52 @@ async function boot() {
   for (const w of wfs) if (!kit.byMode[w.studio]) kit.byMode[w.studio] = w;
   const link = h("link", { rel: "stylesheet", href: new URL("./studio.css", import.meta.url).href });
   document.head.append(link);
-  buildShell();
-  document.body.classList.toggle("kit-studio-open", !settings.hidden);
-  root.hidden = settings.hidden;
-  $("#kit-studio-fab").hidden = !settings.hidden;
-  render();
+  ({ app } = await import("../../../scripts/app.js"));
+  ({ api } = await import("../../../scripts/api.js"));
 
   try {
     const def = await nodeDef("ResolutionSelector");
     const opts = comboOptions(def, "aspect_ratio");
     if (opts?.length) {
       state.aspects = opts.slice().sort((a, b) => DEFAULT_ASPECTS.indexOf(a) - DEFAULT_ASPECTS.indexOf(b));
-      if (!state.aspects.includes(form.aspect)) form.aspect = state.aspects[0];
     }
   } catch { /* keep defaults */ }
 
+  return true;
+}
+
+async function boot() {
+  if (!standalone && !(await initComfy())) return;
+  if (standalone) gate.mode = "same"; else await detectGate();
+  await checkCloud();
+  Object.assign(form, loadDraft(projects.current));
+  buildShell();
+  root.hidden = !standalone && settings.hidden;
+  document.body.classList.toggle("kit-studio-open", !root.hidden);
+  $("#kit-studio-fab").hidden = !root.hidden;
   for (const j of await db.allJobs()) {
     for (const k of Object.keys(j)) if (k.startsWith("_")) delete j[k]; // records saved by an older page
     j._live = {};
     jobs.set(j.id, j);
   }
-  await detectGate();
   render();
-  await syncHistory();
 
+  window.addEventListener("storage", (e) => {
+    if (e.key === PROJECTS) onProjectsChanged();
+    else if (e.key === TOMBS) dropBuried();
+  });
+  window.kitStudio = { jobs, form, state, settings, projects, enterProject, createProject, template, build: P.buildPrompt, version: VERSION };
+  setInterval(() => { if ([...jobs.values()].some((j) => j.status === "running")) scheduleRender(); }, 1000);
+  pollCloud();
+  setInterval(pollCloud, 10000);
+  if (standalone) return;
+  await syncHistory();
   for (const t of ["execution_start", "executing", "progress", "executed", "execution_success", "execution_error", "execution_interrupted"]) {
     api.addEventListener(t, (e) => { try { onEvent(t, e.detail); } catch (err) { console.warn("[studio]", t, err); } });
   }
   api.addEventListener("b_preview_with_metadata", (e) => { const d = e.detail || {}; metaPreview = true; if (d.blob) onPreview(d.blob, d); });
   api.addEventListener("b_preview", (e) => { if (e.detail instanceof Blob && !metaPreview) onPreview(e.detail, null); });
   api.addEventListener("status", () => { scheduleRender(); pollSoon(); });
-  window.addEventListener("storage", (e) => {
-    if (e.key === PROJECTS) onProjectsChanged();
-    else if (e.key === TOMBS) dropBuried();
-  });
   api.addEventListener("reconnected", () => { syncHistory(); poll(); });
 
   setInterval(poll, 10000);
@@ -1996,12 +2250,10 @@ async function boot() {
   let lastPresence = Date.now();
   everyUnthrottled(15000, () => {
     if (Date.now() - lastPresence >= 29000) { lastPresence = Date.now(); presence(); }
-    const busy = [...jobs.values()].some((j) => ACTIVE.has(j.status)) || state.fetching;
+    const busy = [...jobs.values()].some((j) => !H3.isCloud(j) && ACTIVE.has(j.status)) || state.fetching;
     if (busy || Date.now() - (state.lastUse || 0) < ACTIVE_WINDOW_MS) keepAlive();
   });
-  setInterval(() => { if ([...jobs.values()].some((j) => j.status === "running")) scheduleRender(); }, 1000);
   setInterval(refreshGate, 30000);
-  window.kitStudio = { jobs, form, state, settings, projects, enterProject, createProject, template, build: P.buildPrompt, version: VERSION };
 }
 
 boot().catch((e) => console.error("[studio] boot", e));

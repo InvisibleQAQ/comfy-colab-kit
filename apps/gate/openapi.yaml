@@ -80,6 +80,10 @@ components:
     Unauthorized: {description: Missing/invalid Access JWT or bearer, content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
     Forbidden: {description: Not allowed (email not allowed or owner-only action), content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
 paths:
+  /_gate/studio:
+    get:
+      summary: Open Studio without waking a VM
+      responses: {"200": {description: Studio HTML}}
   /_gate/h3-api:
     get:
       summary: Check H3 API configuration and the Studio default backend (owner only)

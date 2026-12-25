@@ -826,7 +826,7 @@ def build_app(settings: Settings, colab: ColabRunner | None = None,
     r.add_post("/_gate/tokens", create_agent_token_endpoint)
     r.add_post("/_gate/tokens/{id}/revoke", revoke_agent_token_endpoint)
     r.add_static("/_gate/static/", WEB, show_index=False)
-    h3_api.install(r, settings)
+    h3_api.install(r, settings, REPO_ROOT / "packages/colab/studio")
     r.add_route("*", "/{tail:.*}", catch_all)
 
     async def on_startup(app: web.Application) -> None:

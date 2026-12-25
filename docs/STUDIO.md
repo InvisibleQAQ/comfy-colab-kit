@@ -6,7 +6,40 @@ description, pick the length, resolution and aspect ratio, and optionally add re
 **生成视频**. The records tab plays, downloads, reuses and deletes past results. ComfyUI is still there:
 **打开节点图** reveals it, and the button in the bottom-left corner brings the Studio back.
 
-The Studio is part of the kit's ComfyUI node on the VM (`packages/colab/studio/`, installed by `setup.py` into
+## MiniMax H3 video
+
+Open [Studio](http://127.0.0.1:8080/_gate/studio) and choose a project. New projects default to
+**MiniMax H3** through the gate API at native **768P**, including in ComfyUI Studio.
+This page works while Colab sleeps. It sends no wake requests or GPU heartbeats. Agents can also
+[submit and check tasks through the gate](AGENT_SKILL.md#minimax-h3-video).
+
+Choose 4–15 whole seconds and a native resolution in **清晰度**. Studio defaults to **768P** and also
+supports **2K**. Each resolution has its own rate. Studio saves the selection with the draft and restores
+it on **复用**. Older records use 768P.
+
+Use the reference tab for images, videos and separate audio files. The frame tab accepts a first frame
+and optional last frame with adaptive aspect. **生成视频** uploads the prompt and selected files and
+incurs usage charges. Reference videos travel as complete files, including any embedded soundtrack.
+The gate accepts inline data URLs with a total JSON body under 64 MiB, including Base64 overhead.
+Time anchors, the soundtrack toggle, seeds, previews and Lightning are Colab controls.
+
+Studio saves the task ID in IndexedDB and checks progress while open. Reopen it in the same browser
+on the same origin to resume. A successful task downloads the original MP4 into browser storage.
+Only cancellable tasks have a cancel button. Deleting a finished record removes its local copy.
+Studio never resubmits a creation request automatically. If a connection fails before an ID arrives,
+check usage before trying again.
+
+### Choosing a generation mode
+
+The project form and records work with both **MiniMax H3** and **Colab · 工作流**. Selecting Colab in
+standalone Studio offers a button to return to the gate. Reselect local files after navigating away.
+Switching modes within ComfyUI Studio keeps draft files and leaves any running GPU alone.
+In ComfyUI, saved choices take precedence over the [gate default](DEPLOY_LOCAL.md#minimax-h3-setup).
+If MiniMax H3 is unavailable, its submit button stays disabled. Selecting Colab is a manual choice.
+
+## Colab setup
+
+On Colab, the Studio is part of the kit's ComfyUI node on the VM (`packages/colab/studio/`, installed by `setup.py` into
 `custom_nodes/kit_heartbeat/web/studio/`). ComfyUI serves it, so it works the same in both setups:
 
 - **Through the gate:** open the gate URL; once the GPU is ready you land on the Studio.
