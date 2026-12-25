@@ -14,6 +14,13 @@ The six rules that matter most:
 Making a video (remake, science short, character drama, 「人民的超级英雄」 story): follow **Making videos** at the end of AGENTS.md before
 anything else. Real people get a resemblance, never an exact likeness; real companies and logos may be exact.
 
+**Google Drive delivery.** Use **BrowserOS neo** to upload every completed video, including a requested
+review cut, directly into its Google Drive folder. Reuse the folder for the same request. Create a new
+folder only as needed. Check the parent folder for existing numbers and take the next available number
+from `01` through `99`. Use `NN_YYYY-MM-DD_HH时_项目名` with the current local date and hour (`00`–`23`)
+when creating the folder, for example `01_2026-12-25_19时_田里六个字`. Verify that the video is in the
+folder and return both links to the user.
+
 ## Media APIs in Claude Code
 
 Keep the sandbox enabled. Never open, source or copy private configuration, even when a skill

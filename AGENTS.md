@@ -160,6 +160,13 @@ Stage files by explicit path (never `git add -A`).
 The user's standing rules for AI video work. They hold for every film type; the skills carry the details and
 the evidence. Work products go to `outputs/` (gitignored).
 
+**Google Drive delivery.** Use **BrowserOS neo** to upload every completed video, including a requested
+review cut, directly into its Google Drive folder. Reuse the folder for the same request. Create a new
+folder only as needed. Check the parent folder for existing numbers and take the next available number
+from `01` through `99`. Use `NN_YYYY-MM-DD_HH时_项目名` with the current local date and hour (`00`–`23`)
+when creating the folder, for example `01_2026-12-25_19时_田里六个字`. Verify that the video is in the
+folder and return both links to the user.
+
 | Film type | Modeled on | Skill |
 |---|---|---|
 | Segment-by-segment remake of a reference video | Douyin shorts (a tank short, the 宫崎英高 short) | [h3-video-remake](.claude/skills/h3-video-remake/) |
