@@ -50,8 +50,20 @@ def call(method, url, body=None):
 
 
 def data_url(p):
+    """Refs over 1 MB (2-3 MB PNG keyframes) go up as JPEG q92, long side <= 1536: a 5-image job shrinks from ~15 MB
+    to ~2 MB of base64, which stops the upload timeouts we saw on slow links. H3 renders 1344x768 anyway."""
+    p = pathlib.Path(p)
     mt = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
-    return f"data:{mt};base64," + base64.b64encode(pathlib.Path(p).read_bytes()).decode()
+    raw = p.read_bytes()
+    if mt.startswith("image/") and len(raw) > 1_000_000:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        im.thumbnail((1536, 1536))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=92)
+        mt, raw = "image/jpeg", buf.getvalue()
+    return f"data:{mt};base64," + base64.b64encode(raw).decode()
 
 
 def body_from(cfg_path):
@@ -90,34 +102,74 @@ def submit(cfg_path):
     return tid
 
 
-def download(url, out):
-    out = pathlib.Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    part = out.with_suffix(out.suffix + ".part")
-    for i in range(20):
+def _get_range(url, part, start, end, log):
+    """Fetch bytes [start, end] into part, resuming; reconnect when a connection stalls below 64 KB/s for 20 s
+    (one AutoDL download trickled at ~5 KB/s for 80 minutes on a single connection)."""
+    for i in range(40):
         have = part.stat().st_size if part.exists() else 0
-        h = {"User-Agent": UA}
-        if have:
-            h["Range"] = f"bytes={have}-"
+        if have >= end - start + 1:
+            return
+        h = {"User-Agent": UA, "Range": f"bytes={start + have}-{end}"}
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120) as r, part.open("ab" if have else "wb") as f:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r, part.open("ab") as f:
+                t0, n0 = time.time(), 0
                 while True:
                     chunk = r.read(1 << 16)
                     if not chunk:
                         break
                     f.write(chunk)
-            part.rename(out)
-            print(f"saved {out} {out.stat().st_size} bytes", flush=True)
-            return
-        except urllib.error.HTTPError as ex:
-            if ex.code == 416:  # already complete
-                part.rename(out)
-                return
-            print(f"download HTTP {ex.code}, retry {i + 1}", flush=True)
-        except Exception as ex:  # network drop: resume
-            print(f"download interrupted ({ex}), resume {i + 1}", flush=True)
-        time.sleep(5)
+                    n0 += len(chunk)
+                    if time.time() - t0 > 20:
+                        if n0 / (time.time() - t0) < 64_000:
+                            raise TimeoutError(f"stalled at {n0 / (time.time() - t0) / 1000:.0f} KB/s")
+                        t0, n0 = time.time(), 0
+        except Exception as ex:  # drop or stall: reconnect and resume
+            log(f"range {start}-{end}: {ex}, reconnect {i + 1}")
+            time.sleep(2)
     raise SystemExit("download failed")
+
+
+def download(url, out, parts=4):
+    """Parallel range download (4 connections), each resuming on its own; falls back to one stream if the server
+    does not report a size."""
+    import threading
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"}), timeout=30) as r:
+            size = int(r.headers.get("Content-Range", "/0").rsplit("/", 1)[1]) if r.status == 206 else 0
+    except Exception:
+        size = 0
+    if size <= 0:
+        size, parts = None, 1
+    lock = threading.Lock()
+
+    def log(m):
+        with lock:
+            print(m, flush=True)
+
+    if size is None:  # unknown size: single resumable stream
+        part = out.with_suffix(out.suffix + ".part0")
+        _get_range(url, part, 0, 1 << 40, log)
+        part.rename(out)
+    else:
+        step = -(-size // parts)
+        spans = [(k, k * step, min(size, (k + 1) * step) - 1) for k in range(parts) if k * step < size]
+        files = [out.with_suffix(out.suffix + f".part{k}") for k, _, _ in spans]
+        th = [threading.Thread(target=_get_range, args=(url, f, a, b, log)) for f, (_, a, b) in zip(files, spans)]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join()
+        if sum(f.stat().st_size for f in files if f.exists()) != size:
+            raise SystemExit("download incomplete")
+        with out.open("wb") as o:
+            for f in files:
+                o.write(f.read_bytes())
+                f.unlink()
+    dt = time.time() - t0
+    print(f"saved {out} {out.stat().st_size} bytes in {dt:.0f} s ({out.stat().st_size / max(dt, 1) / 1000:.0f} KB/s)", flush=True)
 
 
 def wait(tid, out):
