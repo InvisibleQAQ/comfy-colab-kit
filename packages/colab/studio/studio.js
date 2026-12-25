@@ -2144,7 +2144,7 @@ function dialog(title, ...content) {
 }
 
 function showHelp() {
-  if (standalone) return dialog("使用说明",
+  if (standalone || form.backend === "api") return dialog("使用说明",
     h("ol", { class: "ks-help" },
       h("li", null, "选择项目，填写画面描述和 4–15 秒的整数时长。MiniMax H3 默认使用 768P，也可选择 2K。两档均保存原始 MP4。"),
       h("li", null, "参考图、视频和独立音频可以搭配。首帧和尾帧使用自适应画幅，单独提交。"),

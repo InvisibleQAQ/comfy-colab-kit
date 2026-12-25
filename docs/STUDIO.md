@@ -10,7 +10,7 @@ description, pick the length, resolution and aspect ratio, and optionally add re
 
 Open [Studio](http://127.0.0.1:8080/_gate/studio) and choose a project. New projects default to
 **MiniMax H3** through the gate API at native **768P**, including in ComfyUI Studio.
-This page works while Colab sleeps. It sends no wake requests or GPU heartbeats. Agents can also
+Standalone Studio works while Colab sleeps. It sends no wake requests or GPU heartbeats. Agents can also
 [submit and check tasks through the gate](AGENT_SKILL.md#minimax-h3-video).
 
 Choose 4–15 whole seconds and a native resolution in **清晰度**. Studio defaults to **768P** and also
