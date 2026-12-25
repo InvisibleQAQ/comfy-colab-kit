@@ -2,7 +2,8 @@
 
 usage: python watch.py <gemini|qwen> <prompt.txt> <out.md> <video.mp4>
 
-Keys are read from the nearest `.env` (searched upward from the current directory, then from this script) and
+Claude Code uses the local media gate. Standalone mode reads keys from the nearest `.env`
+(searched upward from the current directory, then from this script) and
 are never printed. Needed variables:
   gemini: GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL, optional GEMINI_PROTOCOL (OPENAI_RESPONSE or chat)
   qwen:   BAI_LIAN_BASE_URL, BAI_LIAN_API_KEY, BAI_LIAN_MODEL (an omni model that takes video, e.g.
@@ -12,11 +13,10 @@ Send a GPU-made proxy (proxy_gpu.sh, ~10 MB for 7 minutes), not the original: th
 base64 data URL. Transient gateway errors and empty answers are retried 3 times, 20 s apart.
 """
 import base64
+import os
 import pathlib
 import sys
 import time
-
-from openai import OpenAI
 
 
 def find_env() -> pathlib.Path:
@@ -45,6 +45,7 @@ def need(e: dict, *keys: str) -> None:
 
 def gemini(e: dict, video: str, data_url: str, prompt: str) -> str:
     need(e, "GEMINI_BASE_URL", "GEMINI_API_KEY", "GEMINI_MODEL")
+    from openai import OpenAI
     client = OpenAI(api_key=e["GEMINI_API_KEY"], base_url=e["GEMINI_BASE_URL"], timeout=1800)
     if e.get("GEMINI_PROTOCOL", "").upper() == "OPENAI_RESPONSE":
         r = client.responses.create(model=e["GEMINI_MODEL"], input=[{"role": "user", "content": [
@@ -58,6 +59,7 @@ def gemini(e: dict, video: str, data_url: str, prompt: str) -> str:
 
 def qwen(e: dict, video: str, data_url: str, prompt: str) -> str:
     need(e, "BAI_LIAN_BASE_URL", "BAI_LIAN_API_KEY", "BAI_LIAN_MODEL")
+    from openai import OpenAI
     client = OpenAI(api_key=e["BAI_LIAN_API_KEY"], base_url=e["BAI_LIAN_BASE_URL"], timeout=1800)
     stream = client.chat.completions.create(
         model=e["BAI_LIAN_MODEL"], stream=True, modalities=["text"],
@@ -74,6 +76,10 @@ def main() -> None:
     if len(sys.argv) != 5 or sys.argv[1] not in ("gemini", "qwen"):
         sys.exit(__doc__)
     which, prompt_file, out, video = sys.argv[1:5]
+    if os.getenv("CLAUDECODE") or os.getenv("KIT_MEDIA_GATE") == "1":
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "scripts"))
+        from media_client import ask
+        return ask(which, video, prompt_file, out)
     e = load_env()
     prompt = pathlib.Path(prompt_file).read_text(encoding="utf-8")
     data_url = "data:video/mp4;base64," + base64.b64encode(pathlib.Path(video).read_bytes()).decode()

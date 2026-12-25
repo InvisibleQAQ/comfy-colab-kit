@@ -16,6 +16,7 @@ from .auth import AuthError, IDENT, Identity, JWKSCache, authorize, identify
 from .colab import ColabCLI, ColabError, ColabRunner
 from .config import Settings, read_secret_file
 from .db import GateDB, DB_KEY
+from .media import install as install_media
 from .device_auth import (
     create_agent_token_endpoint,
     device_approve_endpoint,
@@ -799,6 +800,7 @@ def build_app(settings: Settings, colab: ColabRunner | None = None,
     r = app.router
     r.add_get("/robots.txt", robots_txt)
     r.add_get("/_gate/healthz", healthz)
+    install_media(r, settings)
     r.add_get("/_gate/status", status)
     r.add_get("/_gate/events", events)
     r.add_route("*", "/_gate/presence", presence)

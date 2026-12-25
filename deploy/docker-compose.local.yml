@@ -13,7 +13,7 @@ services:
     container_name: comfy-gate-local
     restart: unless-stopped
     ports:
-      - "${PORT:-8080}:8080"
+      - "127.0.0.1:${PORT:-8080}:8080"
     env_file:
       - ../.env
     environment:
@@ -21,7 +21,15 @@ services:
       PYTHONPATH: /app/apps
       AUTH_DISABLED: "true"
       PUBLIC_HOST: "localhost:${PORT:-8080}"
+      MEDIA_CONFIG_FILE: /run/media.env
+      # Only the gate reads media credentials, never its CLI subprocesses.
+      GEMINI_API_KEY: ""
+      BAI_LIAN_API_KEY: ""
+      GPT_IMAGE_API_KEY: ""
+      AZURE_KEY: ""
+      AUTODL_TOKEN: ""
     volumes:
+      - ../.env:/run/media.env:ro
       - ../data:/data
       - ../secrets:/run/secrets:ro
       - ../apps/gate:/app/apps/gate:ro

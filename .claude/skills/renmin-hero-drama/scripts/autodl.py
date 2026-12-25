@@ -9,12 +9,18 @@ config.json (paths relative to the config's directory):
   {"workflow": "minimax_h3_zm_u24", "duration": 12, "resolution": "768p横",
    "prompt": "prompt_v1.txt", "images": ["../img/a.jpg", ...], "audios": [], "seed": 123}
 
-Token: .env AUTODL_TOKEN (never printed). Images/audios go in as data: URLs (base64).
+Claude Code uses the local media gate. Standalone mode uses AUTODL_TOKEN. Images/audios go in as data: URLs (base64).
 """
+import os
 import sys, json, time, base64, pathlib, mimetypes, urllib.request, urllib.error
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "h3-video-remake/scripts"))  # sibling skill
-import llm  # noqa: E402
+USE_GATE = os.getenv("CLAUDECODE") or os.getenv("KIT_MEDIA_GATE") == "1"
+if USE_GATE:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "scripts"))
+    import media_client
+else:
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "h3-video-remake/scripts"))
+    import llm
 
 API = "https://www.autodl.art/api/v1/comfyui/comfyui_workflow"
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140 Safari/537.36"
@@ -59,7 +65,7 @@ def body_from(cfg_path):
     for i, p in enumerate(c.get("images", [])):
         b[f"ref_image_{i}"] = data_url(base / p)
     for i, p in enumerate(c.get("audios", [])):
-        b[f"ref_audio_{i}"] = data_url(base / p)
+        b[f"ref_audio_{i}"] = media_client.inline(base / p) if USE_GATE else data_url(base / p)
     return c.get("workflow", "minimax_h3_zm_u24"), b, c
 
 
@@ -67,10 +73,15 @@ def submit(cfg_path):
     wf, b, c = body_from(cfg_path)
     print(f"submit {wf}: {b['duration']} s {b['resolution']}, prompt {len(b['prompt'])} chars, "
           f"{len(c.get('images', []))} images, {len(c.get('audios', []))} audios", flush=True)
-    r = call("POST", f"{API}/{wf}", b)
-    if r.get("code") != "Success":
-        raise SystemExit(f"submit failed: {json.dumps(r, ensure_ascii=False)[:500]}")
-    tid = r["data"]["task_id"]
+    if USE_GATE:
+        if wf != "minimax_h3_zm_u24":
+            raise SystemExit("Unsupported gate workflow")
+        tid = json.loads(media_client.request("autodl", b))["task_id"]
+    else:
+        r = call("POST", f"{API}/{wf}", b)
+        if r.get("code") != "Success":
+            raise SystemExit(f"submit failed: {json.dumps(r, ensure_ascii=False)[:500]}")
+        tid = r["data"]["task_id"]
     log = pathlib.Path(cfg_path).parent / "autodl_tasks.jsonl"
     with log.open("a") as f:
         f.write(json.dumps({"task_id": tid, "config": str(cfg_path), "submitted": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -112,10 +123,15 @@ def download(url, out):
 def wait(tid, out):
     last = 0
     while True:
-        r = call("GET", f"{API}/result/{tid}")
-        d = r.get("data") or {}
+        if USE_GATE:
+            d = json.loads(media_client.request("autodl-result", {"task_id": tid}))
+        else:
+            d = call("GET", f"{API}/result/{tid}").get("data") or {}
         st = d.get("status")
         if st == "SUCCESS":
+            if USE_GATE:
+                video = media_client.request("autodl-result", {"task_id": tid, "download": "mp4"})
+                return media_client.save(out, video)
             vids = [x["url"] for x in d.get("results", []) if x.get("type") == "video" or str(x.get("url", "")).split("?")[0].endswith(".mp4")]
             if not vids:
                 raise SystemExit(f"no video in results: {json.dumps(d, ensure_ascii=False)[:500]}")
@@ -125,7 +141,7 @@ def wait(tid, out):
         if st not in ("QUEUED", "RUNNING"):
             raise SystemExit(f"task {tid} {st}: {json.dumps(d, ensure_ascii=False)[:800]}")
         if time.time() - last > 60:
-            print(f"{st} {d.get('duration')} s", flush=True)
+            print(st if USE_GATE else f"{st} {d.get('duration')} s", flush=True)
             last = time.time()
         time.sleep(15)
 

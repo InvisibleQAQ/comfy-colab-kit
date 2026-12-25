@@ -155,6 +155,7 @@ class Settings:
     cf_tunnel_token_file: str = ""
     hf_token_file: str = ""
     agent_token_file: str = ""
+    media_config_file: str = ""
     colab_bin: str = "colab"
     colab_token_dir: str = ""
     #: GPU fallback spec, see parse_accelerators (`G4,H100|A100:high-mem`); a single name such as `L4` also works
@@ -251,6 +252,7 @@ class Settings:
             cf_tunnel_token_file=(env.get("CF_TUNNEL_TOKEN_FILE") or "").strip(),
             hf_token_file=(env.get("HF_TOKEN_FILE") or "").strip(),
             agent_token_file=(env.get("AGENT_TOKEN_FILE") or "").strip(),
+            media_config_file=(env.get("MEDIA_CONFIG_FILE") or "").strip(),
             colab_bin=(env.get("COLAB_BIN") or "colab").strip(),
             colab_token_dir=(env.get("COLAB_TOKEN_DIR") or ("/data/colab-cli" if os.path.isdir("/data") and os.access("/data", os.W_OK) else "./data/colab-cli")).strip(),
             colab_accelerator=(env.get("COLAB_ACCELERATOR") or "L4").strip(),

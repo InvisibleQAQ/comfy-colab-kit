@@ -1,6 +1,7 @@
 """Ask a video model (Gemini) or an audio model (Qwen omni) about a reference clip.
 
-Keys are read from the nearest `.env` (searched upward from the current directory, then from this script);
+Claude Code uses the local media gate. Standalone mode reads keys from the nearest `.env`
+(searched upward from the current directory, then from this script);
 they are never printed. Needed variables:
   GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL, GEMINI_PROTOCOL (OPENAI_RESPONSE or chat)
   BAI_LIAN_BASE_URL, BAI_LIAN_API_KEY, BAI_LIAN_MODEL (an omni model that takes input_audio, e.g. qwen3.5-omni-plus)
@@ -10,11 +11,10 @@ usage:
   python llm.py qwen   <audio.mp3|wav> <prompt.txt> <out.txt>
 """
 import base64
+import os
 import pathlib
 import sys
 import time
-
-from openai import OpenAI
 
 
 def find_env() -> pathlib.Path:
@@ -47,6 +47,7 @@ def b64(path: str) -> str:
 
 def gemini(e: dict, media: str, prompt: str) -> str:
     need(e, "GEMINI_BASE_URL", "GEMINI_API_KEY", "GEMINI_MODEL")
+    from openai import OpenAI
     client = OpenAI(api_key=e["GEMINI_API_KEY"], base_url=e["GEMINI_BASE_URL"], timeout=600)
     data_url = "data:video/mp4;base64," + b64(media)
     if e.get("GEMINI_PROTOCOL", "").upper() == "OPENAI_RESPONSE":
@@ -61,6 +62,7 @@ def gemini(e: dict, media: str, prompt: str) -> str:
 
 def qwen(e: dict, media: str, prompt: str) -> str:
     need(e, "BAI_LIAN_BASE_URL", "BAI_LIAN_API_KEY", "BAI_LIAN_MODEL")
+    from openai import OpenAI
     client = OpenAI(api_key=e["BAI_LIAN_API_KEY"], base_url=e["BAI_LIAN_BASE_URL"], timeout=600)
     fmt = pathlib.Path(media).suffix.lstrip(".").lower()
     # omni models only answer in streaming mode
@@ -79,6 +81,10 @@ def main() -> None:
     if len(sys.argv) != 5 or sys.argv[1] not in ("gemini", "qwen"):
         sys.exit(__doc__)
     which, media, prompt_file, out = sys.argv[1:5]
+    if os.getenv("CLAUDECODE") or os.getenv("KIT_MEDIA_GATE") == "1":
+        sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[4] / "scripts"))
+        from media_client import ask
+        return ask(which, media, prompt_file, out)
     prompt = pathlib.Path(prompt_file).read_text(encoding="utf-8")
     t = time.time()
     text = (gemini if which == "gemini" else qwen)(load_env(), media, prompt)
