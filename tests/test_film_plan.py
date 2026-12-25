@@ -14,6 +14,12 @@ sys.modules[_spec.name] = fp
 _spec.loader.exec_module(fp)
 
 
+def test_assembly_preserves_native_size_except_padded_colab_720p():
+    for size in [(1344, 768), (1376, 768), (2048, 1152), (1280, 720)]:
+        assert fp.assembly_size(size) == size
+    assert fp.assembly_size((1280, 736)) == (1280, 720)
+
+
 def test_h3_720p_is_cropped_in_the_decoder_not_scaled():
     assert fp.decoder_crop(1280, 736, 1280, 720) == (8, 8, 0, 0)
     assert fp.decoder_crop(1280, 720, 1280, 720) == (0, 0, 0, 0)

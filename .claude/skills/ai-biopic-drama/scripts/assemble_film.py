@@ -1,6 +1,6 @@
-"""Assemble the film on the GPU at the H3 render size (1280x720 by default, never upscaled).
+"""Assemble the film on the GPU at the first clip's native size, cropping padded Colab 720P.
 
-usage: python assemble_film.py <project>/film.json <out.mp4> [--size 1280x720] [--work DIR]
+usage: python assemble_film.py <project>/film.json <out.mp4> [--size WIDTHxHEIGHT] [--work DIR]
 
 Per segment, one GPU pass (film_kit.encode_segment): crop (H3 720P is 1280x736 -> 1280x720) -> fps 24 -> overlay of
 PIL-drawn caption PNGs (yellow narration with fades, white dialogue, optional fade to black via "fade_out") -> GPU
@@ -27,12 +27,15 @@ import film_plan as plan  # noqa: E402
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("film"); ap.add_argument("out")
-    ap.add_argument("--size", default="1280x720"); ap.add_argument("--work")
+    ap.add_argument("--size", metavar="WIDTHxHEIGHT", help="Override the first clip's dimensions")
+    ap.add_argument("--work")
     a = ap.parse_args()
     film_p = pathlib.Path(a.film).resolve()
     root, film = film_p.parent, json.loads(film_p.read_text(encoding="utf-8"))
     out = pathlib.Path(a.out).resolve()
-    size = plan.parse_size(a.size)
+    if not film:
+        ap.error("film.json must contain at least one clip")
+    size = plan.parse_size(a.size) if a.size else plan.assembly_size(K.video_size(root / film[0]["file"]))
     styles = plan.styles_for(*size)
     work = pathlib.Path(a.work) if a.work else root / "_build" / f"film_{out.stem}"
     work.mkdir(parents=True, exist_ok=True)

@@ -59,6 +59,11 @@ def parse_size(text: str) -> tuple[int, int]:
     return int(w), int(h)
 
 
+def assembly_size(source: tuple[int, int]) -> tuple[int, int]:
+    """Keep native MiniMax H3 dimensions, with the existing crop for padded Colab 720P."""
+    return (1280, 720) if source == (1280, 736) else source
+
+
 BACKENDS = ("cuda", "videotoolbox")
 
 

@@ -1,6 +1,6 @@
 """Run the ai-biopic-drama assemble_film.py with the 「人民的超级英雄」 viral packaging instead of yellow narration.
 
-usage: assemble_viral.py <film.json> <out.mp4> [--size 1280x720]
+usage: assemble_viral.py <film.json> <out.mp4> [--size WIDTHxHEIGHT]
 
 The skill script draws two layers: "yellow" (narration) and "white" (dialogue, bottom centre). This wrapper keeps
 "white" as is and restyles the "yellow" layer as on-screen 花字 the way the hit videos do (references/viral_breakdown.md, 包装):
