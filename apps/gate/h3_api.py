@@ -106,7 +106,8 @@ def _reply(headers, http_status=200, **data):
 
 async def _relay(request, endpoint, key, headers, suffix, payload):
     # Do not retry POSTs, follow redirects, forward cookies, or echo upstream bodies/headers.
-    timeout = aiohttp.ClientTimeout(total=300, sock_connect=15, sock_read=180)
+    # Submissions can take minutes to return a task ID; total leaves room for uploading references.
+    timeout = aiohttp.ClientTimeout(total=360, sock_connect=15, sock_read=300)
     stream = None
     try:
         async with aiohttp.ClientSession(timeout=timeout) as client:
