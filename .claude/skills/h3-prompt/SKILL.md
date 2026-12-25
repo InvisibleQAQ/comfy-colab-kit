@@ -1,13 +1,15 @@
 ---
 name: h3-prompt
-description: 为本仓库的 MiniMax H3（本地 ComfyUI 和 Studio 页面，没有 H3-Context-IR）写视频提示词并做机械检查。需要写、改、检查 H3 提示词时使用，包括文生视频、首帧或首尾帧、参考图 / 参考视频 / 参考声音（ref2va）、固定画面锚点、对白和音色。提供模式判定、标签编号规则、填空模板、检查脚本和带证据等级的经验。不负责开机、上传素材和驱动 Studio，这些见 h3-video-remake 技能和 docs/STUDIO.md。
+description: 为本仓库的 MiniMax H3（网关 API 和 Colab 工作流）写视频提示词并做机械检查。需要写、改、检查 H3 提示词时使用，包括文生视频、首帧或首尾帧、参考图 / 参考视频 / 参考声音（ref2va）、固定画面锚点、对白和音色。提供模式判定、标签编号规则、填空模板、检查脚本和带证据等级的经验。不负责开机、上传素材和驱动 Studio，这些见 h3-video-remake 技能和 docs/STUDIO.md。
 ---
 
 # H3 提示词写作
 
-官方推荐的流程是先由 H3-Context-IR 把用户的自由描述改写成结构化提示词，再交给 H3-Base 生成。H3-Context-IR 只以付费托管 API 提供，本仓库在 Colab 上只跑 H3-Base，所以提示词会原样进入模型。2026-11-17 用自由描述测试时，参考图和参考音频没有效果；改成官方结构化格式后才生效。
+默认按[网关 API](../../../docs/AGENT_SKILL.md#minimax-h3-video)为 **MiniMax H3** 写提示词，原生 **768P**，每段 4–15 整秒。清晰度由提交参数控制。仅在用户要求时用 2K 或 Colab 工作流。
 
-本技能只写本地使用需要的内容：模式和格式的对应关系、标签编号、模板、检查脚本，以及官方指南没有覆盖的经验。字段写法的细节以官方指南为准。
+以下为 Colab 工作流的历史经验。官方推荐的流程是先由 H3-Context-IR 把用户的自由描述改写成结构化提示词，再交给 H3-Base 生成。H3-Context-IR 只以付费托管 API 提供，本仓库在 Colab 上只跑 H3-Base，所以提示词会原样进入模型。2026-11-17 用自由描述测试时，参考图和参考音频没有效果；改成官方结构化格式后才生效。
+
+本技能涵盖模式和格式的对应关系、标签编号、模板、检查脚本，以及官方指南没有覆盖的经验。字段写法的细节以官方指南为准。
 
 ## 官方资料
 
@@ -42,9 +44,11 @@ curl -fsSL "$B/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md" -o outputs/h3-prompt-resear
 6. 不写「不要出现 X」这类禁止句。本地流程没有反向提示词，写出 X 反而可能把 X 招进画面。直接写画面里有什么。
 7. 只写本段时间内发生的事，不写整条视频的梗概。
 8. 运行检查脚本，0 个 ERROR 才能提交生成。WARN 要么改掉，要么在交付说明里写明保留的理由。
-9. 生成要开 G4 计费，提交前先征得用户同意。
+9. 只写或检查提示词时不提交生成任务。需要生成时默认使用网关 API，无需唤醒 GPU。仅使用 Colab 时，每次唤醒前先征得同意。
 
 ## 第 1 步：判定模式
+
+默认使用文生、首帧、首尾帧或参考模式。网关 API 的首尾帧与参考素材互斥，参考声音要搭配图片或视频。没有时间锚点时，按下文无锚点模板删去 `pinned`，省略 `--anchors`。独立音频按上传顺序编号。
 
 | Studio 模式 / ComfyUI 输入 | 模型 | 提示词格式 | 模板 | 检查参数 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -53,7 +57,7 @@ curl -fsSL "$B/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md" -o outputs/h3-prompt-resear
 | 首帧 + 尾帧（`i2v`） | fl2va | FL2VA 首行 + 空行 + 三个字段 | `templates/fl2va.txt` | `--mode fl2va` |
 | 只有尾帧（只能在 ComfyUI 里接 `last_frame`） | fl2va | L2VA 首行 + 空行 + 三个字段 | `templates/l2va.txt` | `--mode l2va` |
 | 参考（`r2v`） | ref2va | 六节 | `templates/ref2va.txt` | `--mode ref2va` |
-| 参考 + 固定画面（`keyframes`） | ref2va | 六节，加锚点写法 | `templates/ref2va.txt` | `--mode ref2va --anchors …` |
+| 仅 Colab 工作流可用的参考 + 固定画面（`keyframes`） | ref2va | 六节，加锚点写法 | `templates/ref2va.txt` | `--mode ref2va --anchors …` |
 
 - Studio 不会自动加首行。`i2v` 模式的首行必须写进提示词，并且一字不差。
 - FL2VA 首行里的 `Picture 1`、`Picture 2` 官方写法不带尖括号，L2VA 和 I2VA 带尖括号，照模板抄。
@@ -182,11 +186,11 @@ curl -fsSL "$B/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md" -o outputs/h3-prompt-resear
 ## 第 4 步：运行检查
 
 1. 把用户确认过的台词写进 `lines.txt`，一行一句，内容就是 `<d>[Chinese] ` 之后、`</d>` 之前的原文。
-2. 运行检查。复刻一段 10 秒、2 张参考图、2 段音色、4 个锚点的例子：
+2. 运行检查。下面以 10 秒、2 张参考图、2 段音色为例。仅 Colab 有时间锚点时才另加 `--anchors 0,4.4,6,8.3`。
 
    ```bash
    python .claude/skills/h3-prompt/scripts/h3_prompt_lint.py segN/prompt_vK.txt \
-     --mode ref2va --images 2 --duration 10 --anchors 0,4.4,6,8.3 \
+     --mode ref2va --images 2 --duration 10 \
      --lines segN/lines.txt --audio-files segN/refs/voice_a.wav segN/refs/voice_b.wav
    ```
 

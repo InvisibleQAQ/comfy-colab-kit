@@ -1,5 +1,5 @@
 async (browser, page, seg, opts) => {
-  // Fill the Studio form for one segment from <seg>/config.json, check it, submit, and check the queued prompt.
+  // Colab only. Fill the Studio form for one segment from <seg>/config.json, check it, submit, and check the queued prompt.
   // seg: 'seg02'. opts: {base: absolute project folder, required: '/Users/<me>/.../outputs/<project>/' on macOS,
   //   'C:\\...\\outputs\\<project>\\' on Windows (a backslash in base selects Windows separators),
   //   port: 18998 (cors_serve.py serving <base>), submit: true}
@@ -14,6 +14,9 @@ async (browser, page, seg, opts) => {
   const sep = opts.base.includes('\\') ? '\\' : '/';
   const base = opts.base.endsWith(sep) ? opts.base : opts.base + sep;
   const p = browser.page(page);
+  const colab = (await p.evaluateInPage(() => document.documentElement.dataset.kitStudio !== 'standalone'
+    && window.kitStudio?.form.backend === 'colab')).value;
+  if (!colab) return { ok: false, err: 'studioSeg requires the Colab workflow. Use Studio or the gate API for MiniMax H3.' };
   const cfg = (await p.evaluateInPage(async (u) => (await fetch(u, { cache: 'no-store' })).json(), 'http://127.0.0.1:' + port + '/' + seg + '/config.json')).value;
   cfg.images = cfg.images || []; cfg.audios = cfg.audios || []; cfg.anchors = cfg.anchors || [];
   const s = await p.readHelper('studioUpload');
@@ -47,11 +50,11 @@ async (browser, page, seg, opts) => {
     const e = document.querySelector('#ks-prompt'); e.value = t; e.dispatchEvent(new Event('input', { bubbles: true }));
     await sleep(250);
     const f = window.kitStudio.form;
-    return { speed: f.speed, dur: f.duration, res: f.res, plen: f.prompt.length, flen: t.replace(/\r\n/g, '\n').length,
+    return { backend: f.backend, speed: f.speed, dur: f.duration, res: f.res, plen: f.prompt.length, flen: t.replace(/\r\n/g, '\n').length,
       imgs: f.images.map(i => i.name), auds: f.audios.map(x => x.name), anchors: f.anchors.map(x => x.time + ':' + x.name), missing: window.kitStudio.state.missing };
   }, [cfg, port])).value;
   const want = { imgs: cfg.images.map(x => x.split('/').pop()), auds: cfg.audios.map(x => x.split('/').pop()), anchors: cfg.anchors.map(a => a[0] + ':' + a[1].split('/').pop()) };
-  const ok = JSON.stringify(st.imgs) === JSON.stringify(want.imgs) && JSON.stringify(st.auds) === JSON.stringify(want.auds)
+  const ok = st.backend === 'colab' && JSON.stringify(st.imgs) === JSON.stringify(want.imgs) && JSON.stringify(st.auds) === JSON.stringify(want.auds)
     && JSON.stringify(st.anchors) === JSON.stringify(want.anchors) && st.plen === st.flen && !st.missing;
   if (!ok || opts.submit === false) return { ok, out, st, want };
   const before = (await p.evaluateInPage(async () => { const j = await (await fetch('/queue')).json(); return [...j.queue_running, ...j.queue_pending].map(x => x[1]); })).value;

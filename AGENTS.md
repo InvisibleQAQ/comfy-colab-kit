@@ -191,13 +191,20 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    - Speakers: in remakes and adaptations the user assigns every line (ask, never trust a model's guess); in
      original films the script decides.
 5. **Segments.** At most 15 s each, with boundaries on real cuts.
-6. **Generation.** Ask the user before every wake (the G4 costs about 10 CU/h). When Colab has no G4 the gate falls
+6. **Generation.** Default to **MiniMax H3** through the gate API at native **768P**. Use 2K only on request.
+   Open [Studio](http://127.0.0.1:8080/_gate/studio) via BrowserOS neo, select **MiniMax H3** and use
+   `studioUpload` for files. No GPU wake, SSH tunnel or further setup is needed. For programmatic access,
+   use the [gate's MiniMax H3 endpoints](docs/AGENT_SKILL.md#minimax-h3-video).
+   Record the task ID and check it before retrying an uncertain submission. For both modes submit one
+   segment, wait, download and check it before the next. Never queue a batch.
+
+   **Colab only when requested.** Ask the user before every wake (the G4 costs about 10 CU/h). When Colab has no G4 the gate falls
    back to an H100 or an 80 GB A100 (`COLAB_ACCELERATOR=G4,H100|A100:high-mem`, one VM at a time); `accelerator` in
    `/_gate/status` says which one you got. Wake `minimax-h3-video-full`,
    open the SSH tunnel and a keep-alive ([docs/STUDIO.md](docs/STUDIO.md#working-through-an-ssh-tunnel)),
    drive the Studio with BrowserOS neo without real clicks (uploads through the saved `studioUpload` helper;
    never reload or close ComfyUI tabs mid-run). Full bf16, standard 20 steps, Lightning off, 720P (768P only
-   if asked). One segment at a time: submit, wait, download, check, then the next; never queue a batch.
+   if asked).
 7. **Per-segment QC.** The `GEMINI_*` model watches the picture; the `BAI_LIAN_*` model (Qwen omni, or Gemini on
    Vertex AI when `BAI_LIAN_PROTOCOL=VERTEX`) hears the lines and speakers; add F0 measurements and contact sheets. Redo only the failing segment. Remakes add an A/B clip.
 8. **Assembly, on the local GPU only.** The scripts pick the backend from the platform
@@ -209,7 +216,9 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
      (user decision, 2026-12-07).
 
    Never libx264/libx265 or other CPU filters (`scale`, `ass`, `subtitles`); `-c copy` and audio work are fine.
-   Use H3's 720P as is: crop to 1280×720 (720×1280 vertical), never upscale. Subtitles are PIL-drawn transparent
+   For MiniMax H3, use native 768P by default or native 2K when requested. Keep the source MP4 at the selected
+   resolution. For Colab 720P, crop to
+   1280×720 (720×1280 vertical). Never upscale. Subtitles are PIL-drawn transparent
    PNGs fed to one overlay. Music ducks under speech;
    loudness −14 LUFS. Never burn in an AI label (「AI生成」 badge, watermark); the user declares AI on the
    platform.
@@ -217,13 +226,14 @@ Write and lint every H3 prompt with [h3-prompt](.claude/skills/h3-prompt/).
    template, then zoom into every glyph and redraw wrong ones in PIL. Avatars, logos and titles start from the
    content, never from the obvious pun on a name.
 10. **Before publishing.** Run `yuwen-publish-precheck` on script, caption and cover text.
-11. **Wrap-up.** Stop the tunnel loop, then the G4, and confirm with `colab sessions`. Write a HANDOFF. After
+11. **Wrap-up.** If Colab was used, stop the tunnel loop, then the G4, and confirm with `colab sessions`. Write a HANDOFF. After
     the user accepts the film, fold the lessons into the skill.
 
 Always:
 - ML inference (LaMa and the like) runs on the G4 through `colab exec`; the local GPU (the 4090 on Windows,
   VideoToolbox on the Mac) is for ffmpeg only.
-- In messages to the user the H3 step is 「用 G4 跑 MiniMax H3 工作流生成」, not 「渲染」; local assembly is 「拼接」.
+- Use the model name alone in H3 instructions, the UI, replies and handoffs. Describe generation as
+  「用 MiniMax H3 生成视频」 or, for Colab, 「用 G4 跑 MiniMax H3 工作流生成」. Local assembly is 「拼接」.
 - `.env` values are read, never printed or committed. GPT-image runs through `gpt-image-2-skill` with
   `--provider openai` and `.env` `GPT_IMAGE_*`; the relay changes often, so read it fresh each time.
 - `gpt-image-2-skill`, `rea-video`, `yuwen-publish-precheck` and BrowserOS neo are user-level tools, not part
