@@ -1,0 +1,4 @@
+interface:
+  display_name: "智识科普风格原创"
+  short_description: "从日常物件找出值得猜的差别，写原创分镜、提示词和旁白，做成系列短片。"
+  default_prompt: "用 $zhishi-kepu-original 围绕一把伞做一期原创短片，先给开头、两道相连的问题和收尾镜头。"

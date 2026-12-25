@@ -3,6 +3,7 @@
 Guide for AI coding agents working **on** this repository.
 - To **use** a deployed gate (wake, generate, stop), read [docs/AGENT_SKILL.md](docs/AGENT_SKILL.md) or use [skills/comfy-colab-kit/](skills/comfy-colab-kit/).
 - To **maintain** workflow UI & App Mode forms, read [docs/APP_MODE.md](docs/APP_MODE.md) or use [skills/comfy-workflow-ui/](skills/comfy-workflow-ui/).
+- To **create original shorts in the 智识科普 style**, use [智识科普风格原创](.claude/skills/智识科普风格原创/SKILL.md) for series planning, visual questions, scripts, prompts, sound and delivery. Its storyboard checker is tested by `tests/test_zhishi_plan.py`.
 - To **remake a reference video** segment by segment with MiniMax-H3 (picture, characters, voices, subtitles), use [.claude/skills/h3-video-remake/](.claude/skills/h3-video-remake/).
 - To **write or check a MiniMax-H3 prompt** (T2V, first/last frame, references, pinned anchors, dialogue), use [.claude/skills/h3-prompt/](.claude/skills/h3-prompt/); its lint is tested by `tests/test_h3_prompt_lint.py`.
 - To **analyze why a Douyin account works** (profile grid, collections, contrast samples, GPU proxies, model viewing, evidence-labelled report), use [.claude/skills/douyin-account-breakdown/](.claude/skills/douyin-account-breakdown/); its grid parser is tested by `tests/test_douyin_parse_works.py`.
@@ -169,6 +170,7 @@ folder and return both links to the user.
 
 | Film type | Modeled on | Skill |
 |---|---|---|
+| Original visual quiz or explainer | 智识科普 (names, idioms, comparisons and processes) | [智识科普风格原创](.claude/skills/智识科普风格原创/SKILL.md) |
 | Segment-by-segment remake of a reference video | Douyin shorts (a tank short, the 宫崎英高 short) | [h3-video-remake](.claude/skills/h3-video-remake/) |
 | Science short | 大圆镜科普 (our GTA film) | [dayuanjing-kepu-video](.claude/skills/dayuanjing-kepu-video/) |
 | Character drama about a real person | the 宫崎英高 comeback short (our 《影之刃零》 film) | [ai-biopic-drama](.claude/skills/ai-biopic-drama/) |

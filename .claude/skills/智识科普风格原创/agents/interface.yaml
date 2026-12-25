@@ -1,0 +1,20 @@
+interface:
+  display_name: "智识科普风格原创"
+  short_description: "从日常物件找出值得猜的差别，写原创分镜、提示词和旁白，做成系列短片。"
+  default_prompt: "用 $智识科普风格原创 围绕一把伞做一期原创短片，先给开头、两道相连的问题和收尾镜头。"
+compatibility:
+  canonical_format: agent-skills
+  adapter_targets: [claude, openai]
+  activation:
+    mode: implicit
+    paths: []
+  execution:
+    context: inline
+    shell: bash
+  trust:
+    source_tier: local
+    remote_inline_execution: forbid
+    remote_metadata_policy: allow-metadata-only
+  degradation:
+    claude: "按项目中文目录加载 SKILL.md 和所需参考"
+    openai: "按仓库 AGENTS.md 的中文入口读取技能"
