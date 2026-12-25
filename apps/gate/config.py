@@ -154,6 +154,8 @@ class Settings:
     cf_service_token_file: str = ""
     cf_tunnel_token_file: str = ""
     hf_token_file: str = ""
+    h3_api_key_file: str = ""
+    h3_api_url_file: str = ""
     agent_token_file: str = ""
     media_config_file: str = ""
     colab_bin: str = "colab"
@@ -173,6 +175,7 @@ class Settings:
     )
     default_profile: str = "moss-image"
     default_view: str = "app"
+    studio_default_backend: str = "api"
     fast_start: bool = True
     download_concurrency: int = 4
     #: parallel HTTP Range connections per model file (see packages/colab/setup.py DL_SCRIPT)
@@ -216,6 +219,9 @@ class Settings:
         view = (env.get("DEFAULT_VIEW") or "app").strip().lower()
         if view not in ("app", "graph"):
             raise ConfigError("DEFAULT_VIEW must be 'app' or 'graph'")
+        studio_backend = (env.get("STUDIO_DEFAULT_BACKEND") or Settings.studio_default_backend).strip().lower()
+        if studio_backend not in ("colab", "api"):
+            raise ConfigError("STUDIO_DEFAULT_BACKEND must be 'colab' or 'api'")
         listen = (env.get("LISTEN_ADDR") or "0.0.0.0:8080").strip()
         host, _, port = listen.rpartition(":")
         if not host or not port.isdigit():
@@ -251,6 +257,8 @@ class Settings:
             cf_service_token_file=(env.get("CF_SERVICE_TOKEN_FILE") or "").strip(),
             cf_tunnel_token_file=(env.get("CF_TUNNEL_TOKEN_FILE") or "").strip(),
             hf_token_file=(env.get("HF_TOKEN_FILE") or "").strip(),
+            h3_api_key_file=(env.get("H3_API_KEY_FILE") or "").strip(),
+            h3_api_url_file=(env.get("H3_API_URL_FILE") or "").strip(),
             agent_token_file=(env.get("AGENT_TOKEN_FILE") or "").strip(),
             media_config_file=(env.get("MEDIA_CONFIG_FILE") or "").strip(),
             colab_bin=(env.get("COLAB_BIN") or "colab").strip(),
@@ -261,6 +269,7 @@ class Settings:
             profiles=tuple(_csv(env.get("PROFILES"))) or Settings.profiles,
             default_profile=(env.get("DEFAULT_PROFILE") or "moss-image").strip(),
             default_view=view,
+            studio_default_backend=studio_backend,
             fast_start=_bool(env, "FAST_START", True),
             download_concurrency=_int(env, "DOWNLOAD_CONCURRENCY", 4, 1),
             download_connections=_int(env, "DOWNLOAD_CONNECTIONS", 8, 1),

@@ -18,6 +18,8 @@ def test_defaults():
     assert s.owner_only_actions == ("wake", "stop", "switch", "extend")
     assert s.owner_only_control is True
     assert s.default_view == "app"
+    assert s.studio_default_backend == Settings().studio_default_backend == "api"
+    assert not s.h3_api_key_file and not s.h3_api_url_file
 
     # Test collaborative mode override (Mode A)
     s_collab = Settings.from_env({**BASE, "OWNER_ONLY_CONTROL": "false"})
@@ -61,7 +63,7 @@ async def test_colab_cli_new_requests_high_mem_shape():
 @pytest.mark.parametrize("env", [
     {"IDLE_TIMEOUT_MIN": "abc"}, {"IDLE_TIMEOUT_MIN": "-1"}, {"QUIET_HOURS": "1-2"},
     {"OWNER_ONLY_ACTIONS": "stop,delete"}, {"DEFAULT_VIEW": "canvas"}, {"WAKE_ON_VISIT": "maybe"},
-    {"LISTEN_ADDR": "8080"}, {"CF_ACCESS_AUD": ""},
+    {"LISTEN_ADDR": "8080"}, {"CF_ACCESS_AUD": ""}, {"STUDIO_DEFAULT_BACKEND": "other"},
 ])
 def test_invalid_env(env):
     with pytest.raises(ConfigError):

@@ -13,6 +13,7 @@ services:
     container_name: comfy-gate-local
     restart: unless-stopped
     ports:
+      # This gate has authentication disabled and can submit billable Studio jobs.
       - "127.0.0.1:${PORT:-8080}:8080"
     env_file:
       - ../.env
@@ -32,6 +33,7 @@ services:
       - ../.env:/run/media.env:ro
       - ../data:/data
       - ../secrets:/run/secrets:ro
+      - h3-config:/run/h3:ro
       - ../apps/gate:/app/apps/gate:ro
       - ../profiles:/app/profiles:ro
       - ../packages/colab:/app/packages/colab:ro
@@ -41,3 +43,6 @@ services:
       - /tmp
     security_opt:
       - "no-new-privileges:true"
+
+volumes:
+  h3-config:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__
+from . import __version__, h3_api
 from .auth import AuthError, IDENT, Identity, JWKSCache, authorize, identify
 from .colab import ColabCLI, ColabError, ColabRunner
 from .config import Settings, read_secret_file
@@ -689,6 +689,7 @@ async def wake_page(request: web.Request) -> web.Response:
         "default": settings.default_profile,
     }
     init_json = json.dumps({
+        "h3_api": ident.is_owner and h3_api.configured(settings),
         "status": status_data,
         "profiles": profiles_data,
         "logs": list(s.bus.logs),
@@ -825,6 +826,7 @@ def build_app(settings: Settings, colab: ColabRunner | None = None,
     r.add_post("/_gate/tokens", create_agent_token_endpoint)
     r.add_post("/_gate/tokens/{id}/revoke", revoke_agent_token_endpoint)
     r.add_static("/_gate/static/", WEB, show_index=False)
+    h3_api.install(r, settings)
     r.add_route("*", "/{tail:.*}", catch_all)
 
     async def on_startup(app: web.Application) -> None:

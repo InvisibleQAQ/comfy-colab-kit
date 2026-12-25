@@ -65,10 +65,85 @@ components:
             owner_only | unknown_profile | quiet_hours | daily_budget | monthly_budget | low_balance |
             extend_limit | asleep | backend_unreachable
         message: {type: string}
+  parameters:
+    StudioHeader:
+      name: X-Kit-Studio
+      in: header
+      required: true
+      schema: {type: string, const: "1"}
+    MediaTask:
+      name: task
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   responses:
     Unauthorized: {description: Missing/invalid Access JWT or bearer, content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
     Forbidden: {description: Not allowed (email not allowed or owner-only action), content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
 paths:
+  /_gate/h3-api:
+    get:
+      summary: Check H3 API configuration and the Studio default backend (owner only)
+      parameters: [{$ref: "#/components/parameters/StudioHeader"}]
+      responses:
+        "200":
+          description: Gate configuration, without credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: {type: boolean}
+                  default_backend: {type: string, enum: [api, colab], default: api}
+  /_gate/h3-api/videos:
+    post:
+      summary: Submit one billable MiniMax-H3 video (owner only)
+      parameters: [{$ref: "#/components/parameters/StudioHeader"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt, duration, ratio]
+              additionalProperties: false
+              properties:
+                prompt: {type: string, minLength: 1, maxLength: 20000}
+                resolution:
+                  type: string
+                  enum: [768P, 2K]
+                  default: 768P
+                  description: Native MiniMax-H3 resolution. The original MP4 is delivered unchanged.
+                duration: {type: integer, minimum: 4, maximum: 15}
+                ratio: {type: string, enum: ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9", "adaptive"]}
+                assets:
+                  type: array
+                  description: First and optional last frame with adaptive ratio, or reference materials
+                  items:
+                    type: object
+                    required: [role, url]
+                    additionalProperties: false
+                    properties:
+                      role: {type: string, enum: [first_frame, last_frame, reference_image, reference_video, reference_audio]}
+                      url: {type: string, description: Inline Base64 data URL}
+      responses:
+        "202": {description: Task ID and status. Check this ID even when submission is unconfirmed.}
+        "400": {description: Unsupported generation parameters or media}
+        "503": {description: Missing key, invalid endpoint or service unavailable}
+  /_gate/h3-api/videos/{task}:
+    get:
+      summary: Check a MiniMax-H3 video task (owner only)
+      parameters: [{$ref: "#/components/parameters/StudioHeader"}, {$ref: "#/components/parameters/MediaTask"}]
+      responses: {"200": {description: Task status, cancellable flag, failure code and result availability}}
+  /_gate/h3-api/videos/{task}/content:
+    get:
+      summary: Download the native MP4 (owner only)
+      parameters: [{$ref: "#/components/parameters/StudioHeader"}, {$ref: "#/components/parameters/MediaTask"}]
+      responses: {"200": {description: Video stream, content: {video/mp4: {}}}}
+  /_gate/h3-api/videos/{task}/cancel:
+    post:
+      summary: Cancel a cancellable H3 API task (owner only)
+      parameters: [{$ref: "#/components/parameters/StudioHeader"}, {$ref: "#/components/parameters/MediaTask"}]
+      responses: {"200": {description: Updated task state}}
   /_gate/healthz:
     get:
       security: []

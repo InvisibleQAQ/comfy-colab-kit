@@ -4,7 +4,7 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.." && cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-PATTERNS='(hf_[A-Za-z0-9]{30,}|ya29\.[A-Za-z0-9_-]{20,}|1//[A-Za-z0-9_-]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{32,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{30,}\.eyJ[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"client_secret"\s*:\s*"[^"]{20,}"|CF_TUNNEL_TOKEN=[A-Za-z0-9+/=]{40,}|X-Auth-Key:\s*[0-9a-f]{37})'
+PATTERNS='(hf_[A-Za-z0-9]{30,}|ya29\.[A-Za-z0-9_-]{20,}|1//[A-Za-z0-9_-]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|sk-[A-Za-z0-9]{32,}|sk-api-[A-Za-z0-9_-]{32,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{30,}\.eyJ[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"client_secret"\s*:\s*"[^"]{20,}"|CF_TUNNEL_TOKEN=[A-Za-z0-9+/=]{40,}|X-Auth-Key:\s*[0-9a-f]{37})'
 FILES=()
 if [ "$#" -gt 0 ]; then FILES=("$@"); else
   while IFS= read -r f; do FILES+=("$f"); done < <( { git ls-files; git diff --cached --name-only; } 2>/dev/null | sort -u)
